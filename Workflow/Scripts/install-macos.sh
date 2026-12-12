@@ -16,7 +16,7 @@ APP_NAME="Rayon.app"
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/.build/DerivedData}"
 
-# 1. Build Release (native macOS, universal arm64/x86_64, signed, codesign-verified).
+# 1. Build Release (Apple silicon, signed, codesign-verified).
 bash "$ROOT_DIR/Workflow/Scripts/build-macos.sh" Release
 
 APP_PATH="$DERIVED_DATA_PATH/Build/Products/Release/$APP_NAME"

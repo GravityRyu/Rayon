@@ -1,13 +1,13 @@
 #!/bin/bash
 
-# Build what a release publishes: a notarized disk image of the Mac app and an
-# unsigned .ipa of the iOS app (for sideloading: whoever installs it signs it),
-# each with a zip of its dSYMs.
+# Build a notarized disk image of the Mac app by default, with a zip of its
+# dSYMs. An explicit iOS release builds an unsigned .ipa and its dSYM zip.
 #
 # Usage:
-#   bash Workflow/Scripts/release.sh            # both
+#   bash Workflow/Scripts/release.sh            # Mac only
 #   bash Workflow/Scripts/release.sh mac        # Rayon-<version>.dmg, Rayon-<version>-macOS-dSYMs.zip
 #   bash Workflow/Scripts/release.sh ios        # Rayon-<version>.ipa, Rayon-<version>-iOS-dSYMs.zip
+#   bash Workflow/Scripts/release.sh all        # both
 #
 # Products are written to $DERIVED_DATA_PATH/Release.
 #
@@ -42,7 +42,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/.build/DerivedData}"
 OUTPUT_DIR="$DERIVED_DATA_PATH/Release"
 export RAYON_DISTRIBUTION="${RAYON_DISTRIBUTION:-direct}"
-TARGET="${1:-all}"
+TARGET="${1:-mac}"
 
 case "$TARGET" in
     all|mac|ios) ;;

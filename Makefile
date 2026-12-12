@@ -16,7 +16,7 @@ RESOLVED_PACKAGES := $(patsubst %/Package.resolved,%,$(wildcard Foundation/*/Pac
 .PHONY: help build build-macos build-ios test test-telemetry-server telemetry-report telemetry-crashes resolve scan-license sync-libraries check-localization sync-localization clean
 
 help:
-	@echo "build         Build the Mac and iOS apps"
+	@echo "build         Build the Apple silicon Mac app"
 	@echo "build-macos   Build the Mac app, signed with your Apple Development certificate or ad hoc"
 	@echo "build-ios     Build the iOS app for the simulator, signed ad hoc so the keychain works"
 	@echo "test          Check the privacy policies' Markdown and run the Swift package tests: $(notdir $(TEST_PACKAGES))"
@@ -37,7 +37,7 @@ help:
 	@echo "CONFIGURATION=Debug|Release (default Debug), DERIVED_DATA=<dir> (default .build/DerivedData)"
 	@echo "Install and release: Workflow/Scripts/install.sh, release.sh, testflight.sh"
 
-build: build-macos build-ios
+build: build-macos
 
 build-macos:
 	bash Workflow/Scripts/build-macos.sh $(CONFIGURATION)

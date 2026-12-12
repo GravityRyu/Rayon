@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Build the Mac app (native macOS, universal arm64/x86_64).
+# Build the Mac app for Apple silicon.
 #
 # Signed with the first Apple Development certificate in the keychain, so the
 # signature, and the keychain's trust in it, survive rebuilds; ad hoc when
@@ -58,7 +58,7 @@ xcodebuild \
     -destination 'generic/platform=macOS' \
     -derivedDataPath "$DERIVED_DATA_PATH" \
     -skipPackagePluginValidation \
-    ARCHS='arm64 x86_64' \
+    ARCHS=arm64 \
     ONLY_ACTIVE_ARCH=NO \
     COMPILER_INDEX_STORE_ENABLE=NO \
     LS_REGISTER_PRODUCT=NO \
@@ -72,6 +72,29 @@ xcodebuild \
     build
 
 APP_PATH="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/Rayon.app"
+
+# Xcode copies prebuilt frameworks without thinning them. Removing other slices
+# leaves the arm64 slice's signature intact, which the final deep check verifies.
+thin_embedded_code() {
+    local binary archs temporary
+    find "$APP_PATH/Contents" -type f \( -perm +111 -o -name '*.dylib' -o -name '*.so' \) -print0 \
+        | while IFS= read -r -d '' binary; do
+        archs="$(/usr/bin/lipo -archs "$binary" 2>/dev/null)" || continue
+        [[ "$archs" != arm64 ]] || continue
+        if [[ " $archs " != *" arm64 "* ]]; then
+            printf 'No arm64 slice in %s (%s)\n' "$binary" "$archs" >&2
+            return 1
+        fi
+        temporary="$(mktemp "$binary.thin.XXXXXX")"
+        if ! /usr/bin/lipo "$binary" -thin arm64 -output "$temporary" \
+            || ! chmod "$(stat -f '%Lp' "$binary")" "$temporary" \
+            || ! mv -f "$temporary" "$binary"; then
+            rm -f "$temporary"
+            return 1
+        fi
+    done
+}
+thin_embedded_code
 
 # The profile goes into the app, and what it grants into the signature: the
 # app asks its own signature whether it may sync.

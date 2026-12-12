@@ -18,6 +18,8 @@ DEVELOPMENT_TEAM = LT98S43NKA
 CODE_SIGN_STYLE = Automatic
 CODE_SIGN_IDENTITY = Apple Development
 
+ARCHS[sdk=macosx*] = arm64
+
 // A Mac app keeps its frameworks in Contents/Frameworks, not next to the
 // executable as on iOS.
 LD_RUNPATH_SEARCH_PATHS[sdk=macosx*] = $(inherited) @executable_path/../Frameworks
