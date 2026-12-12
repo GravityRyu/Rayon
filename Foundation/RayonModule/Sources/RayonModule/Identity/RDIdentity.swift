@@ -30,6 +30,8 @@ public struct RDIdentity: StoredRecord {
     public var authenticAutomatically = true
     /// Signs in with the keys of the SSH agent instead of its own.
     public var useSSHAgent = false
+    /// A missing value keeps existing identities on the session's agent.
+    public var useSecretive: Bool?
 
     public var modified = Date()
     public var removed = false
@@ -87,6 +89,7 @@ public struct RDIdentity: StoredRecord {
         case group = "groupName"
         case authenticAutomatically
         case useSSHAgent
+        case useSecretive
         case modified
         case removed
     }
@@ -119,7 +122,7 @@ public struct RDIdentity: StoredRecord {
 
     public func getKeyType() -> String {
         if useSSHAgent {
-            return String(localized: "SSH Agent", bundle: .module)
+            return useSecretive == true ? "Secretive" : String(localized: "SSH Agent", bundle: .module)
         } else if privateKey.count > 0, publicKey.count > 0 {
             if password.count > 0 {
                 return String(localized: "Key Pair", bundle: .module)
@@ -152,7 +155,9 @@ public struct RDIdentity: StoredRecord {
 public extension RDIdentity {
     /// "Key pair · ed25519", "Password", "SSH Agent" style description.
     var authDescription: String {
-        if useSSHAgent { return String(localized: "SSH Agent", bundle: .module) }
+        if useSSHAgent {
+            return getKeyType()
+        }
         if !privateKey.isEmpty {
             if let type = keyAlgorithm { return String(localized: "Key pair · \(type)", bundle: .module) }
             return String(localized: "Key pair", bundle: .module)

@@ -4020,6 +4020,40 @@
         }
       }
     },
+    "Choose Secretive to use its keys directly, or Session Agent to use SSH_AUTH_SOCK." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige Secretive para usar sus claves directamente o Agente de la sesión para usar SSH_AUTH_SOCK."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez Secretive pour utiliser directement ses clés ou Agent de session pour utiliser SSH_AUTH_SOCK."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secretive の鍵を直接使うには「Secretive」、SSH_AUTH_SOCK を使うには「セッションエージェント」を選択します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择 Secretive 可直接使用其中的密钥，选择“会话代理”则使用 SSH_AUTH_SOCK。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇 Secretive 可直接使用其中的金鑰，選擇「工作階段代理程式」則使用 SSH_AUTH_SOCK。"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "es" : {
@@ -9247,6 +9281,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "終端使用者許可協議"
+          }
+        }
+      }
+    },
+    "Enter a valid OpenSSH public key." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduce una clave pública OpenSSH válida."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez une clé publique OpenSSH valide."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有効な OpenSSH 公開鍵を入力してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入有效的 OpenSSH 公钥。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請輸入有效的 OpenSSH 公開金鑰。"
           }
         }
       }
@@ -17918,6 +17986,40 @@
         }
       }
     },
+    "Paste an OpenSSH public key to use only that key, or leave it blank to try all Secretive keys." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pega una clave pública OpenSSH para usar solo esa clave, o déjalo vacío para probar todas las claves de Secretive."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collez une clé publique OpenSSH pour utiliser uniquement cette clé ou laissez le champ vide pour essayer toutes les clés Secretive."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenSSH 公開鍵を貼り付けると、その鍵だけを使います。空欄のままなら、Secretive のすべての鍵を試します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴 OpenSSH 公钥可仅使用该密钥，留空则尝试所有 Secretive 密钥。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "貼上 OpenSSH 公開金鑰即可只使用該金鑰，留白則會嘗試所有 Secretive 金鑰。"
+          }
+        }
+      }
+    },
     "Path" : {
       "localizations" : {
         "es" : {
@@ -21760,6 +21862,40 @@
         }
       }
     },
+    "Session Agent" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agente de la sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent de session"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションエージェント"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话代理"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作階段代理程式"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "es" : {
@@ -22776,40 +22912,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用 Mac 上正在執行的 SSH 代理（SSH_AUTH_SOCK）登入。iPhone 和 iPad 沒有 SSH 代理，因此此身份只能通過 Mac 上的 Rayon 登入。"
-          }
-        }
-      }
-    },
-    "Signs in using your Mac's running SSH agent (SSH_AUTH_SOCK), including the system ssh-agent, 1Password SSH Agent, Secretive, or YubiKey/GPG agents." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inicia sesión con el agente SSH en ejecución de tu Mac (SSH_AUTH_SOCK), incluidos el ssh-agent del sistema, 1Password SSH Agent, Secretive o agentes YubiKey/GPG."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se connecte avec l’agent SSH actif de votre Mac (SSH_AUTH_SOCK), y compris le ssh-agent système, 1Password SSH Agent, Secretive ou les agents YubiKey/GPG."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac で実行中の SSH エージェント（SSH_AUTH_SOCK）を使ってサインインします。システムの ssh-agent、1Password SSH Agent、Secretive、YubiKey/GPG エージェントに対応します。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用你 Mac 上正在运行的 SSH 代理（SSH_AUTH_SOCK）登录，包括系统 ssh-agent、1Password SSH Agent、Secretive 或 YubiKey/GPG 代理。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用你 Mac 上正在執行的 SSH 代理（SSH_AUTH_SOCK）登入，包括系統 ssh-agent、1Password SSH Agent、Secretive 或 YubiKey/GPG 代理。"
           }
         }
       }

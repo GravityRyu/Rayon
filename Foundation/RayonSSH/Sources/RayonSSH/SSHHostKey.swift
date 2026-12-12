@@ -20,6 +20,18 @@ public struct SSHHostKey: Sendable, Hashable, Codable {
         self.key = key
     }
 
+    /// Parses the algorithm and key in an OpenSSH public key line.
+    public init?(openSSH: String) {
+        let line = openSSH.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fields = line.split(maxSplits: 2, whereSeparator: \.isWhitespace)
+        guard !line.contains(where: \.isNewline), fields.count >= 2,
+              let data = Data(base64Encoded: String(fields[1])),
+              let key = try? NIOSSHPublicKey(openSSHPublicKey: "\(fields[0]) \(fields[1])")
+        else { return nil }
+        self.init(key)
+        guard self.key == data else { return nil }
+    }
+
     init(_ publicKey: NIOSSHPublicKey) {
         var buffer = ByteBuffer()
         publicKey.write(to: &buffer)

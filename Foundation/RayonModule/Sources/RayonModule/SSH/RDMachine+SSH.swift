@@ -290,6 +290,20 @@ extension RDIdentity {
     func sshCredentials(environment: [String: String] = ProcessInfo.processInfo.environment) throws -> [SSHCredential] {
         if useSSHAgent {
             #if os(macOS)
+                if useSecretive == true {
+                    let key: SSHHostKey?
+                    if publicKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        key = nil
+                    } else {
+                        guard let selectedKey = Self.parseSecretivePublicKey(publicKey) else {
+                            throw SSHFailure(message: String(localized: "The Secretive public key is invalid.", bundle: .module), unreachable: false)
+                        }
+                        key = selectedKey
+                    }
+                    let socket = FileManager.default.homeDirectoryForCurrentUser
+                        .appendingPathComponent("Library/Containers/com.maxgoedjen.Secretive.SecretAgent/Data/socket.ssh")
+                    return [.agent(SSHAgent(socketPath: socket.path, publicKey: key))]
+                }
                 // The agent of the person's login session, as ssh and
                 // libssh2 find it; launchd sets it for every app.
                 guard let socket = environment["SSH_AUTH_SOCK"], !socket.isEmpty else {
@@ -297,6 +311,9 @@ extension RDIdentity {
                 }
                 return [.agent(SSHAgent(socketPath: socket))]
             #else
+                if useSecretive == true {
+                    throw SSHFailure(message: String(localized: "Secretive sign-in is only available on macOS.", bundle: .module), unreachable: false)
+                }
                 throw SSHFailure(message: String(localized: "There is no SSH agent on iOS. Give the identity its private key instead.", bundle: .module), unreachable: false)
             #endif
         }

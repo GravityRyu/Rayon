@@ -40,10 +40,12 @@ public struct SSHAgent: Sendable {
 
     public let socketPath: String
     public let timeout: TimeInterval
+    private let publicKey: SSHHostKey?
 
-    public init(socketPath: String, timeout: TimeInterval = 30) {
+    public init(socketPath: String, timeout: TimeInterval = 30, publicKey: SSHHostKey? = nil) {
         self.socketPath = socketPath
         self.timeout = timeout
+        self.publicKey = publicKey
     }
 
     // draft-miller-ssh-agent message numbers
@@ -64,6 +66,12 @@ public struct SSHAgent: Sendable {
                   let comment = reply.readSSHText()
             else { throw SSHError.agentUnavailable(String(localized: "The SSH agent's list of keys is malformed.", bundle: .module)) }
             identities.append(Identity(blob: Array(blob.readableBytesView), comment: comment))
+        }
+        if let publicKey {
+            guard let match = identities.first(where: { publicKey.key.elementsEqual($0.blob) }) else {
+                throw SSHError.agentUnavailable(String(localized: "The selected public key was not found in the SSH agent.", bundle: .module))
+            }
+            return [match]
         }
         return identities
     }

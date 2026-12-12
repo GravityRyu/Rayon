@@ -51,6 +51,16 @@ final class CloudSyncMappingTests: XCTestCase {
         XCTAssertEqual(sent.lastBanner, "")
     }
 
+    func testSecretiveAgentChoiceSyncs() throws {
+        var identity = RDIdentity(username: "deploy", useSSHAgent: true)
+        identity.useSecretive = true
+        let record = try CloudRecordCoding.ckRecord(for: identity, systemFields: nil)
+        let synced = try XCTUnwrap(CloudRecordCoding.decode(record) as? RDIdentity)
+        XCTAssertTrue(synced.useSSHAgent)
+        XCTAssertEqual(synced.useSecretive, true)
+        XCTAssertTrue(synced.privateKey.isEmpty)
+    }
+
     /// A large record is still encrypted inline; one too large for a
     /// CloudKit record is not sent.
     func testLargeRecordsStayEncrypted() throws {

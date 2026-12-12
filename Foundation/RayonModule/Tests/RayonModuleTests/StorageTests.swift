@@ -34,6 +34,7 @@ final class StorageTests: XCTestCase {
         var identity = RDIdentity(username: "root", password: "pw", lastRecentUsed: Self.when)
         identity.privateKey = "-----BEGIN KEY-----"
         identity.useSSHAgent = true
+        identity.useSecretive = true
         identity = try storage.save(identity)
         var machine = RDMachine(remoteAddress: "10.0.0.1", remotePort: "2222", name: "web", folderId: folder.id, lastConnection: Self.when, associatedIdentity: identity.id)
         machine.transport = .cloudflareAccess
@@ -449,5 +450,49 @@ final class StorageTests: XCTestCase {
         let host = try XCTUnwrap(reopened.knownHost(named: "[a]:22"))
         XCTAssertEqual(host.key, Data([1]))
         XCTAssertFalse(host.legacy)
+    }
+
+    func testExistingAgentIdentitiesKeepTheSessionAgentAfterMigration() throws {
+        struct V5Identity: TableCodable {
+            var id = UUID()
+            var username = "deploy"
+            var publicKey = ""
+            var lastRecentUsed = Date()
+            var comment = ""
+            var group = ""
+            var authenticAutomatically = true
+            var useSSHAgent = true
+            var modified = Date()
+            var removed = false
+
+            enum CodingKeys: String, CodingTableKey {
+                typealias Root = V5Identity
+                static let objectRelationalMapping = TableBinding(CodingKeys.self) {
+                    BindColumnConstraint(id, isPrimary: true)
+                    BindColumnConstraint(modified, isNotNull: true)
+                    BindColumnConstraint(removed, isNotNull: true, defaultTo: false)
+                }
+
+                case id, username, publicKey, lastRecentUsed, comment, authenticAutomatically, useSSHAgent, modified, removed
+                case group = "groupName"
+            }
+        }
+        let url = test.directory.appendingPathComponent("v5/database.db")
+        let old = try RayonStorage(databaseURL: url, secrets: test.secrets)
+        try old.db.drop(table: RDIdentity.tableName)
+        try old.db.create(table: RDIdentity.tableName, of: V5Identity.self)
+        let identity = V5Identity()
+        try old.db.insert(identity, intoTable: RDIdentity.tableName)
+        try old.db.exec(StatementPragma().pragma(.userVersion).to(5))
+        old.close()
+
+        let reopened = try RayonStorage(databaseURL: url, secrets: test.secrets)
+        defer { reopened.close() }
+        var migrated = try XCTUnwrap(reopened.record(RDIdentity.self, id: identity.id))
+        XCTAssertTrue(migrated.useSSHAgent)
+        XCTAssertNil(migrated.useSecretive)
+        migrated.useSecretive = true
+        _ = try reopened.save(migrated)
+        XCTAssertEqual(reopened.record(RDIdentity.self, id: identity.id)?.useSecretive, true)
     }
 }

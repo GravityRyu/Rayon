@@ -148,6 +148,26 @@ final class SSHLiveTests: XCTestCase {
         await connection.close()
     }
 
+    func testAnAgentOfferedAsOnePublicKeyIgnoresCommentsAndOtherKeys() async throws {
+        let daemon = try agent(holding: ["rsa-unknown", "ecdsa"])
+        let selected = try String(contentsOf: keys.appendingPathComponent("ecdsa.pub"), encoding: .utf8)
+        let fields = selected.split(whereSeparator: \.isWhitespace)
+        let key = try XCTUnwrap(SSHHostKey(openSSH: "\(fields[0])\t\(fields[1]) another comment"))
+        let limited = SSHAgent(socketPath: daemon.socketPath, publicKey: key)
+        let identities = try await limited.identities()
+        XCTAssertEqual(identities.map(\.comment), ["ecdsa"])
+        let connection = try await connect([.agent(limited)])
+        await connection.close()
+
+        let missing = try String(contentsOf: keys.appendingPathComponent("ed25519.pub"), encoding: .utf8)
+        let missingKey = try XCTUnwrap(SSHHostKey(openSSH: missing))
+        let unavailable = SSHAgent(socketPath: daemon.socketPath, publicKey: missingKey)
+        do {
+            _ = try await unavailable.identities()
+            XCTFail("The SSH agent did not have the selected key.")
+        } catch SSHError.agentUnavailable {}
+    }
+
     /// A key the agent will not sign with (its confirmation declined)
     /// is passed over for the next one.
     func testAKeyTheAgentRefusesIsPassedOver() async throws {

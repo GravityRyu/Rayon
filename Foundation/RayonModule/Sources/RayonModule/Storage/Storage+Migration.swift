@@ -17,6 +17,7 @@ enum DBVersion: Int, CaseIterable {
     case v3 = 3
     case v4 = 4
     case v5 = 5
+    case v6 = 6
 }
 
 struct DBMigration: Sendable {
@@ -48,6 +49,10 @@ struct DBMigration: Sendable {
         DBMigration(from: .v4, to: .v5) { db in
             // Adds KnownHostRecord.legacy.
             try db.create(table: KnownHostRecord.tableName, of: KnownHostRecord.self)
+        },
+        DBMigration(from: .v5, to: .v6) { db in
+            // Adds RDIdentity.useSecretive.
+            try db.create(table: RDIdentity.tableName, of: RDIdentity.self)
         },
     ]
 

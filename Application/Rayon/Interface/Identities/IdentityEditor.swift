@@ -73,10 +73,37 @@ struct IdentityEditor: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                #if os(macOS)
+                    if draft.method == .sshAgent {
+                        Picker("SSH Agent", selection: $draft.useSecretive) {
+                            Text("Session Agent").tag(false)
+                            Text(verbatim: "Secretive").tag(true)
+                        }
+                        if draft.useSecretive {
+                            LabeledContent("Public Key") {
+                                TextField("Public Key", text: $draft.secretivePublicKey, prompt: Text("Optional"), axis: .vertical)
+                                    .labelsHidden()
+                                    .multilineTextAlignment(.leading)
+                                    .lineLimit(1 ... 3)
+                                    .font(.rxCode)
+                                    .autocorrectionDisabled()
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            if !draft.isSecretivePublicKeyValid {
+                                Text("Enter a valid OpenSSH public key.")
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                    }
+                #endif
             } footer: {
                 if draft.method == .sshAgent {
                     #if os(macOS)
-                        Text("Signs in using your Mac's running SSH agent (SSH_AUTH_SOCK), including the system ssh-agent, 1Password SSH Agent, Secretive, or YubiKey/GPG agents.")
+                        if draft.useSecretive {
+                            Text("Paste an OpenSSH public key to use only that key, or leave it blank to try all Secretive keys.")
+                        } else {
+                            Text("Choose Secretive to use its keys directly, or Session Agent to use SSH_AUTH_SOCK.")
+                        }
                     #else
                         Text("Signs in using the Mac's running SSH agent (SSH_AUTH_SOCK). iPhone and iPad have no SSH agent, so this identity signs in only from Rayon on a Mac.")
                     #endif
