@@ -21,6 +21,8 @@ public struct RDIdentity: StoredRecord {
     public var id = UUID()
 
     public var username = ""
+    /// A label for the identity. SSH still signs in with the username.
+    public var nickname: String?
     public var publicKey = ""
 
     /// When it last signed a session in, on this device.
@@ -51,6 +53,7 @@ public struct RDIdentity: StoredRecord {
     public init(
         id: UUID = .init(),
         username: String = "",
+        nickname: String? = nil,
         password: String = "",
         privateKey: String = "",
         publicKey: String = "",
@@ -62,6 +65,7 @@ public struct RDIdentity: StoredRecord {
     ) {
         self.id = id
         self.username = username
+        self.nickname = nickname
         self.publicKey = publicKey
         self.lastRecentUsed = lastRecentUsed
         self.comment = comment
@@ -82,6 +86,7 @@ public struct RDIdentity: StoredRecord {
 
         case id
         case username
+        case nickname
         case publicKey
         case lastRecentUsed
         case comment
@@ -106,11 +111,25 @@ public struct RDIdentity: StoredRecord {
         return merged
     }
 
+    public var displayName: String {
+        guard let nickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines), !nickname.isEmpty else { return username }
+        return nickname
+    }
+
+    public func isQualifiedForSearch(text: String) -> Bool {
+        let searchText = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !searchText.isEmpty else { return true }
+        return [displayName, username, group, comment].contains { $0.lowercased().contains(searchText) }
+    }
+
     public func shortDescription() -> String {
         guard username.count > 0 else {
             return String(localized: "Unknown Error", bundle: .module)
         }
         var build = String(localized: "User \(username) with \(getKeyType())", bundle: .module)
+        if displayName != username {
+            build = "\(displayName) · \(build)"
+        }
         if group.count > 0 {
             build += " Group<\(group)>"
         }

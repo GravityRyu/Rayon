@@ -61,6 +61,16 @@ final class CloudSyncMappingTests: XCTestCase {
         XCTAssertTrue(synced.privateKey.isEmpty)
     }
 
+    func testIdentityNicknamesRoundTripThroughSync() throws {
+        for nickname in [nil, "Production Key"] {
+            let identity = RDIdentity(username: "deploy", nickname: nickname)
+            let record = try CloudRecordCoding.ckRecord(for: identity, systemFields: nil)
+            let synced = try XCTUnwrap(CloudRecordCoding.decode(record) as? RDIdentity)
+            XCTAssertEqual(synced.nickname, nickname)
+            XCTAssertEqual(synced.username, identity.username)
+        }
+    }
+
     /// A large record is still encrypted inline; one too large for a
     /// CloudKit record is not sent.
     func testLargeRecordsStayEncrypted() throws {

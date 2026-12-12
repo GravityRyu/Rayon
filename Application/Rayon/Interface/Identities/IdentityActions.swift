@@ -34,7 +34,7 @@ enum IdentityActions {
         guard let first = ids.first.flatMap({ store.identity($0) }) else { return }
         let users = store.machines.filter { $0.associatedIdentity.map(ids.contains) ?? false }.count
         Indicator.confirm(
-            message: ids.count == 1 ? "Delete identity \(first.username)?" : "Delete \(ids.count) identities?",
+            message: ids.count == 1 ? "Delete identity \(first.displayName)?" : "Delete \(ids.count) identities?",
             informative: users > 0
                 ? "\(users) servers use it and will try automatic identities instead."
                 : "Its password and keys are removed from Rayon.",

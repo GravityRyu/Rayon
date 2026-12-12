@@ -41,6 +41,7 @@ public struct IdentityDraft: Equatable, Sendable {
     }
 
     public var username = ""
+    public var nickname = ""
     public var group = ""
     public var method: Method = .password
     public var useSecretive = false
@@ -56,6 +57,7 @@ public struct IdentityDraft: Equatable, Sendable {
 
     public init(_ identity: RDIdentity) {
         username = identity.username
+        nickname = identity.nickname ?? ""
         group = identity.group
         useSecretive = identity.useSecretive == true
         if identity.useSSHAgent {
@@ -102,6 +104,8 @@ public struct IdentityDraft: Equatable, Sendable {
     public func apply(to identity: RDIdentity) -> RDIdentity {
         var result = identity
         result.username = username.trimmingCharacters(in: .whitespaces)
+        let trimmedNickname = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        result.nickname = trimmedNickname.isEmpty ? nil : trimmedNickname
         result.group = group
         result.useSSHAgent = (method == .sshAgent)
         result.useSecretive = result.useSSHAgent && useSecretive ? true : nil

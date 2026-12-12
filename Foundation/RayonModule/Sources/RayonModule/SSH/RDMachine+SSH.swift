@@ -327,9 +327,18 @@ extension RDIdentity {
     }
 
     /// What the identity signs in with, for a status line: its key type
-    /// and, when it has them, its group and comment.
+    /// and, when it has them, its nickname, group and comment.
     var signInDescription: String {
         var text = getKeyType()
+        if let nickname {
+            let safeNickname = nickname
+                .components(separatedBy: .controlCharacters.union(.newlines))
+                .joined(separator: " ")
+                .trimmingCharacters(in: .whitespaces)
+            if !safeNickname.isEmpty {
+                text += " · \(safeNickname)"
+            }
+        }
         if !group.isEmpty { text = String(localized: "\(text) from \(group)", bundle: .module) }
         if !comment.isEmpty { text += " (\(comment))" }
         return text

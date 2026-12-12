@@ -2,7 +2,7 @@
 //  IdentityEditor.swift
 //  Rayon
 //
-//  New / Edit Identity: Username, Group; Key pair (load, paste or generate
+//  New / Edit Identity: Nickname, Username, Group; Key pair (load, paste or generate
 //  an Ed25519 pair; public key; passphrase), Password (shown after the
 //  device's owner confirms) or SSH Agent; Authenticate automatically;
 //  Comment. The private key copies or saves to a file once the device's owner
@@ -61,6 +61,9 @@ struct IdentityEditor: View {
     var body: some View {
         Form {
             Section {
+                #if os(macOS)
+                    FormField("Nickname", text: $draft.nickname, prompt: Text("Optional"))
+                #endif
                 FormField("Username", text: $draft.username, prompt: Text("root"), code: true)
                 FormField("Group", text: $draft.group, prompt: Text("Default"))
             }

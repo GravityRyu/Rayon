@@ -30,7 +30,7 @@ final class BackupTests: XCTestCase {
     private func seed() -> (RDMachine, RDIdentity) {
         let store = source.store()
         let folder = store.createFolder(named: "prod")
-        let identity = RDIdentity(username: "root", password: "hunter2", privateKey: "KEY")
+        let identity = RDIdentity(username: "root", nickname: "Production Key", password: "hunter2", privateKey: "KEY")
         store.save(identity)
         var machine = RDMachine(remoteAddress: "10.0.0.1", remotePort: "22", name: "web", folderId: folder.id, associatedIdentity: identity.id)
         machine.vncPassword = "vnc"
@@ -49,6 +49,7 @@ final class BackupTests: XCTestCase {
         let contents = try DataBackup.read(file, password: "correct horse")
         let store = target.store()
         store.restore(contents)
+        XCTAssertEqual(store.identity(identity.id)?.nickname, "Production Key")
         XCTAssertEqual(store.identity(identity.id)?.password, "hunter2")
         XCTAssertEqual(store.identity(identity.id)?.privateKey, "KEY")
         XCTAssertEqual(store.machine(machine.id)?.vncPassword, "vnc")

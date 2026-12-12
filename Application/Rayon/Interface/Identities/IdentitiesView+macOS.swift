@@ -52,7 +52,7 @@
         @Bindable var model: IdentitiesPageModel
         private var store: RayonStore { .shared }
         @Environment(\.isPageVisible) private var isPageVisible
-        @State private var sortOrder = [KeyPathComparator(\RDIdentity.username, comparator: .localizedStandard)]
+        @State private var sortOrder = [KeyPathComparator(\RDIdentity.displayName, comparator: .localizedStandard)]
         @State private var snapshotBox = PageSnapshotBox<Snapshot>()
 
         private struct Snapshot {
@@ -65,11 +65,9 @@
             let snapshot: Snapshot = {
                 if isPageVisible || snapshotBox.value == nil {
                     let all = store.identities
-                    let key = model.searchText.lowercased()
+                    let key = model.searchText
                     let filtered = all
-                        .filter {
-                            key.isEmpty || [$0.username, $0.group, $0.comment].contains { $0.lowercased().contains(key) }
-                        }
+                        .filter { $0.isQualifiedForSearch(text: key) }
                         .sorted(using: sortOrder)
                     var counts: [RDIdentity.ID: Int] = [:]
                     for identity in filtered {
@@ -104,12 +102,18 @@
 
         private func table(snapshot: Snapshot) -> some View {
             Table(snapshot.filtered, selection: $model.selection, sortOrder: $sortOrder) {
+                TableColumn("Name", value: \.displayName, comparator: .localizedStandard) { identity in
+                    Text(identity.displayName.isEmpty ? "No username" : "\(identity.displayName)")
+                        .lineLimit(1)
+                        .foregroundStyle(identity.displayName.isEmpty ? .secondary : .primary)
+                }
+                .width(min: 100, ideal: 150)
                 TableColumn("Username", value: \.username, comparator: .localizedStandard) { identity in
                     Text(identity.username.isEmpty ? "No username" : "\(identity.username)")
                         .lineLimit(1)
-                        .foregroundStyle(identity.username.isEmpty ? .secondary : .primary)
+                        .foregroundStyle(.secondary)
                 }
-                .width(min: 100, ideal: 150)
+                .width(min: 80, ideal: 110)
                 TableColumn("Authentication") { identity in
                     Text(identity.authDescription)
                         .lineLimit(1)

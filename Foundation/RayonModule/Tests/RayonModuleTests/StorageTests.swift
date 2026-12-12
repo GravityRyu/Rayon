@@ -31,7 +31,7 @@ final class StorageTests: XCTestCase {
 
     func testEveryRecordTypeRoundTrips() throws {
         let folder = try storage.save(RDFolder(name: "prod", source: .uuRemote(userID: "42")))
-        var identity = RDIdentity(username: "root", password: "pw", lastRecentUsed: Self.when)
+        var identity = RDIdentity(username: "root", nickname: "Production Key", password: "pw", lastRecentUsed: Self.when)
         identity.privateKey = "-----BEGIN KEY-----"
         identity.useSSHAgent = true
         identity.useSecretive = true
@@ -452,7 +452,7 @@ final class StorageTests: XCTestCase {
         XCTAssertFalse(host.legacy)
     }
 
-    func testExistingAgentIdentitiesKeepTheSessionAgentAfterMigration() throws {
+    func testOlderAgentIdentitiesSurviveDatabaseAndBackupMigration() throws {
         struct V5Identity: TableCodable {
             var id = UUID()
             var username = "deploy"
@@ -484,15 +484,44 @@ final class StorageTests: XCTestCase {
         let identity = V5Identity()
         try old.db.insert(identity, intoTable: RDIdentity.tableName)
         try old.db.exec(StatementPragma().pragma(.userVersion).to(5))
+        try old.db.truncateCheckpoint()
         old.close()
+
+        let backup = test.directory.appendingPathComponent("v5.rayonbackup")
+        try BackupArchive.write(
+            [DataBackup.databaseFile: Data(contentsOf: url)],
+            kind: .data,
+            includesSecrets: false,
+            password: nil,
+            to: backup
+        )
+        let restored = try XCTUnwrap(DataBackup.read(backup, password: nil).identities.first)
+        XCTAssertEqual(restored.id, identity.id)
+        XCTAssertEqual(restored.displayName, identity.username)
+        XCTAssertTrue(restored.useSSHAgent)
+        XCTAssertNil(restored.useSecretive)
+        XCTAssertNil(restored.nickname)
+
+        // Recreate the v6 layout with Secretive and without the nickname column.
+        let v6 = Database(at: url.path)
+        let useSecretive = Column(named: "useSecretive")
+        try v6.exec(StatementAlterTable()
+            .alter(table: RDIdentity.tableName)
+            .addColumn(with: ColumnDef(with: useSecretive, and: .integer32)))
+        try v6.exec(StatementUpdate().update(table: RDIdentity.tableName).set(useSecretive).to(1))
+        try v6.exec(StatementPragma().pragma(.userVersion).to(6))
+        v6.close()
 
         let reopened = try RayonStorage(databaseURL: url, secrets: test.secrets)
         defer { reopened.close() }
         var migrated = try XCTUnwrap(reopened.record(RDIdentity.self, id: identity.id))
+        XCTAssertEqual(try DBMigration.currentVersion(of: reopened.db), .v7)
         XCTAssertTrue(migrated.useSSHAgent)
-        XCTAssertNil(migrated.useSecretive)
-        migrated.useSecretive = true
+        XCTAssertEqual(migrated.useSecretive, true)
+        XCTAssertNil(migrated.nickname)
+        migrated.nickname = "Deployment Key"
         _ = try reopened.save(migrated)
         XCTAssertEqual(reopened.record(RDIdentity.self, id: identity.id)?.useSecretive, true)
+        XCTAssertEqual(reopened.record(RDIdentity.self, id: identity.id)?.nickname, "Deployment Key")
     }
 }
