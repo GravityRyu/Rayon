@@ -38,7 +38,13 @@ struct IdentityEditor: View {
         let read = identity.flatMap { RayonStore.shared.identity($0) }
             ?? RDIdentity(lastRecentUsed: Date(timeIntervalSince1970: 0))
         original = read
-        _draft = State(initialValue: IdentityDraft(read))
+        var form = IdentityDraft(read)
+        #if os(macOS)
+            if identity == nil {
+                form.username = AppSettings.defaultSSHUsername.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        #endif
+        _draft = State(initialValue: form)
     }
 
     private var isNew: Bool { identity == nil }

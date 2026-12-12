@@ -6481,6 +6481,40 @@
         }
       }
     },
+    "Default SSH username" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usuario SSH predeterminado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nom d’utilisateur SSH par défaut"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デフォルトの SSH ユーザー名"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认 SSH 用户名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "預設 SSH 使用者名稱"
+          }
+        }
+      }
+    },
     "Delete" : {
       "localizations" : {
         "es" : {
@@ -18356,6 +18390,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "電源"
+          }
+        }
+      }
+    },
+    "Prefills the username for new SSH identities. Leave blank to enter it each time." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rellena el nombre de usuario de las nuevas identidades SSH. Déjalo en blanco para introducirlo cada vez."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renseigne le nom d’utilisateur des nouvelles identités SSH. Laissez ce champ vide pour le saisir à chaque fois."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい SSH ID のユーザー名を自動入力します。毎回入力する場合は空欄にしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为新的 SSH 身份预填用户名。留空则每次手动输入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "為新的 SSH 身分預填使用者名稱。留空則每次手動輸入。"
           }
         }
       }

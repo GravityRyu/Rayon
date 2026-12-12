@@ -32,6 +32,8 @@ public enum AppSettings {
 
     // MARK: Connection
 
+    /// Prefills the username when creating an SSH identity on this device.
+    public static let defaultSSHUsername = SettingKey("connection.defaultSSHUsername", default: "", scope: .deviceLocal)
     /// Seconds to wait for a server.
     public static let connectionTimeout = SettingKey("connection.timeout", default: 5, scope: .synced)
     public static let installsTerminfo = SettingKey("connection.installsTerminfo", default: true, scope: .synced)
@@ -99,7 +101,7 @@ public enum AppSettings {
         appearance, animatesHome,
         showsSessionOnConnect, confirmsClosingSession,
         remembersRecent, recentLimit, remembersRecentCommands,
-        connectionTimeout, installsTerminfo, monitorInterval,
+        defaultSSHUsername, connectionTimeout, installsTerminfo, monitorInterval,
         serverRedaction,
         terminalFontSize, terminalCopiesOnSelect, terminalSharesClipboard,
         editorWrapsLines,

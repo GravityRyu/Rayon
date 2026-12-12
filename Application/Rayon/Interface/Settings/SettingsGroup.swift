@@ -169,7 +169,12 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
         case .recent: "recent servers history quick connect commands record remember"
         case .sync: "icloud sync cloud servers identities snippets port forwards terminal settings credentials devices"
         case .data: "data container files log diagnostics backup export import restore ssh config openssh archive"
-        case .ssh: "ssh timeout connect wait host key known hosts fingerprint terminfo ghostty"
+        case .ssh:
+            #if os(macOS)
+                "ssh timeout connect wait host key known hosts fingerprint terminfo ghostty default username new identity \(String(localized: "Default SSH username"))"
+            #else
+                "ssh timeout connect wait host key known hosts fingerprint terminfo ghostty"
+            #endif
         case .uuRemote: "uu remote netease remote desktop device account qr login"
         case .monitor: "monitor refresh interval status"
         case .terminalClipboard: "copy on select selection clipboard pasteboard automatically share remote osc52 programs"

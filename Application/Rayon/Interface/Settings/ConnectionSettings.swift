@@ -9,10 +9,24 @@ import RayonModule
 import SwiftUI
 
 struct SSHSettings: View {
+    #if os(macOS)
+        @AppSetting(AppSettings.defaultSSHUsername, title: "Default SSH username") private var defaultUsername
+    #endif
     @AppSetting(AppSettings.connectionTimeout, title: "Connection timeout") private var timeout
     @AppSetting(AppSettings.installsTerminfo, title: "Install Ghostty's terminfo") private var installsTerminfo
 
     var body: some View {
+        #if os(macOS)
+            LabeledContent {
+                TextField("Default SSH username", text: $defaultUsername)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .autocorrectionDisabled()
+            } label: {
+                Text("Default SSH username")
+                Text("Prefills the username for new SSH identities. Leave blank to enter it each time.")
+            }
+        #endif
         LabeledContent {
             // The value before the arrows, as the system's own steppers have it.
             HStack {

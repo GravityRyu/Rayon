@@ -58,6 +58,10 @@ struct AppSettingsSyncTests {
     @Test
     func syncedKeysExcludeDeviceLocalSettingsAndAreUnique() {
         #expect(AppSettings.syncedKeys.contains(AppSettings.connectionTimeout.key))
+        #expect(AppSettings.defaultSSHUsername.defaultValue.isEmpty)
+        #expect(AppSettings.defaultSSHUsername.scope == .deviceLocal)
+        #expect(AppSettings.all.contains { $0.key == AppSettings.defaultSSHUsername.key })
+        #expect(!AppSettings.syncedKeys.contains(AppSettings.defaultSSHUsername.key))
         #expect(!AppSettings.syncedKeys.contains(AppSettings.terminalFontSize.key))
         #expect(!AppSettings.syncedKeys.contains(AppSettings.syncEnabled.key))
         #expect(!AppSettings.syncedKeys.contains(AppSettings.menuBarServers.key))
@@ -73,6 +77,7 @@ struct AppSettingsSyncTests {
         let timeout = AppSettings.connectionTimeout.key
         ConfigurableKit.set(value: 12, forKey: timeout, storage: settings)
         ConfigurableKit.set(value: 20, forKey: AppSettings.terminalFontSize.key, storage: settings)
+        ConfigurableKit.set(value: "tester", forKey: AppSettings.defaultSSHUsername.key, storage: settings)
         AppSettingsSync(storage: test.storage, settings: settings).start()
         let written = test.storage.record(RDAppSettings.self, id: RDAppSettings.recordID)
         #expect(written?.values == [timeout: .int(12)])
