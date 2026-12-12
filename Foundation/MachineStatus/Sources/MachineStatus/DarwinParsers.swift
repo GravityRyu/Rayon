@@ -81,13 +81,13 @@ extension ProcParsers {
     }
 
     /// Reads `sysctl -n vm.loadavg` ("{ 1.23 2.34 3.45 }").
-    static func parseDarwinLoadavg(_ raw: String) -> (load1: Float, load5: Float, load15: Float)? {
+    static func parseBSDLoadavg(_ raw: String) -> (load1: Float, load5: Float, load15: Float)? {
         let values = splitWhitespaceRuns(raw).compactMap { Float($0) }
         guard values.count == 3 else { return nil }
         return (values[0], values[1], values[2])
     }
 
-    static func parseDarwinUptime(_ raw: String) -> Double {
+    static func parseBSDUptime(_ raw: String) -> Double {
         let fields = splitWhitespaceRuns(raw)
         guard let now = fields.first.flatMap({ Double($0) }),
               let secIndex = fields.firstIndex(of: "sec"),
@@ -185,7 +185,7 @@ extension ProcParsers {
         )
     }
 
-    static func parseDarwinNetstat(_ raw: String) -> [String: (rx: Int, tx: Int)] {
+    static func parseBSDNetstat(_ raw: String) -> [String: (rx: Int, tx: Int)] {
         var result = [String: (rx: Int, tx: Int)]()
         for line in raw.components(separatedBy: "\n") {
             let fields = splitWhitespaceRuns(line)

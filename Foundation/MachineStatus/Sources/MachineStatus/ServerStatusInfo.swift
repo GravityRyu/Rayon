@@ -67,7 +67,7 @@ extension ServerStatus {
     /// refresh costs one exec channel and no remote waiting: CPU and
     /// network rates come from the difference to the previous round's
     /// counters, kept by `ServerStatusSampler`. Linux reads /proc; Darwin
-    /// uses its native tools. Static payloads join only while
+    /// and FreeBSD use their native tools. Static payloads join only while
     /// `includeStatic` — they cannot change while a connection stays up.
     /// The script is POSIX sh on one line; servers get it through
     /// `monitorCommand`.
@@ -75,26 +75,29 @@ extension ServerStatus {
         var sections = [
             ("platform", "echo \"$RAYON_KERNEL\""),
             // Linux: seconds since boot, also the clock rates are taken over.
-            ("uptime", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /bin/date +%s; /usr/sbin/sysctl -n kern.boottime; else /bin/cat /proc/uptime; fi"),
+            ("uptime", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /bin/date +%s; /usr/sbin/sysctl -n kern.boottime; elif [ \"$RAYON_KERNEL\" = FreeBSD ]; then /bin/date +%s; /sbin/sysctl -n kern.boottime; else /bin/cat /proc/uptime; fi"),
             // Darwin has no jiffies file; each process's accumulated user and
             // total CPU time, differenced per pid, gives the same reading.
-            ("cpu", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /bin/ps -A -o pid=,state=,utime=,time=; else /bin/cat /proc/stat; fi"),
+            ("cpu", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /bin/ps -A -o pid=,state=,utime=,time=; elif [ \"$RAYON_KERNEL\" = FreeBSD ]; then /sbin/sysctl kern.cp_time kern.cp_times; else /bin/cat /proc/stat; fi"),
             ("ncpu", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /usr/sbin/sysctl -n hw.logicalcpu; fi"),
-            ("net", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /usr/sbin/netstat -ibn; else /bin/cat /proc/net/dev; fi"),
-            ("mem", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /usr/sbin/sysctl hw.memsize hw.pagesize vm.swapusage; /usr/bin/vm_stat; else /bin/cat /proc/meminfo; fi"),
+            ("net", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /usr/sbin/netstat -ibn; elif [ \"$RAYON_KERNEL\" = FreeBSD ]; then /usr/bin/netstat -ibnW; else /bin/cat /proc/net/dev; fi"),
+            ("mem", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /usr/sbin/sysctl hw.memsize hw.pagesize vm.swapusage; /usr/bin/vm_stat; elif [ \"$RAYON_KERNEL\" = FreeBSD ]; then /sbin/sysctl hw.physmem hw.pagesize vm.stats.vm.v_free_count vm.stats.vm.v_inactive_count; /usr/sbin/swapinfo -k 2>/dev/null; else /bin/cat /proc/meminfo; fi"),
             ("df", "/bin/df -Pk"),
-            ("loadavg", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /usr/sbin/sysctl -n vm.loadavg; else /bin/cat /proc/loadavg; fi"),
+            ("process-states", "if [ \"$RAYON_KERNEL\" = FreeBSD ]; then /bin/ps -Ao state=; fi"),
+            ("loadavg", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /usr/sbin/sysctl -n vm.loadavg; elif [ \"$RAYON_KERNEL\" = FreeBSD ]; then /sbin/sysctl -n vm.loadavg; else /bin/cat /proc/loadavg; fi"),
             // The busiest processes, the header and a dozen rows each: room
             // for the ps and head of this probe, which the parser drops.
             // busybox's ps cannot pick columns or sort, so it prints its
             // plain listing once and the parser orders it.
-            ("procs-cpu", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /bin/ps -Ao pid,user,pcpu,pmem,rss,comm -r | /usr/bin/head -13; elif RAYON_PS=\"$(ps -eo pid,user,pcpu,pmem,rss,comm --sort=-pcpu 2>/dev/null)\"; then echo \"$RAYON_PS\" | head -13; else ps 2>/dev/null | head -500; fi"),
-            ("procs-mem", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /bin/ps -Ao pid,user,pcpu,pmem,rss,comm -m | /usr/bin/head -13; else ps -eo pid,user,pcpu,pmem,rss,comm --sort=-rss 2>/dev/null | head -13; fi"),
+            // On FreeBSD the kernel idle process can report nearly 100% per core.
+            ("procs-cpu", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /bin/ps -Ao pid,user,pcpu,pmem,rss,comm -r | /usr/bin/head -13; elif [ \"$RAYON_KERNEL\" = FreeBSD ]; then /bin/ps -Ao pid,user,pcpu,pmem,rss,comm -r | /usr/bin/awk 'NF != 6 || $2 != \"root\" || $6 != \"idle\" { if (++shown > 13) exit; print }'; elif RAYON_PS=\"$(ps -eo pid,user,pcpu,pmem,rss,comm --sort=-pcpu 2>/dev/null)\"; then echo \"$RAYON_PS\" | head -13; else ps 2>/dev/null | head -500; fi"),
+            // FreeBSD ps -m sorts by text, data and stack size, so order by RSS explicitly.
+            ("procs-mem", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /bin/ps -Ao pid,user,pcpu,pmem,rss,comm -m | /usr/bin/head -13; elif [ \"$RAYON_KERNEL\" = FreeBSD ]; then /bin/ps -Ao pid,user,pcpu,pmem,rss,comm | { IFS= read -r RAYON_PS_HEADER; printf '%s\\n' \"$RAYON_PS_HEADER\"; /usr/bin/sort -k5,5nr | /usr/bin/head -12; }; else ps -eo pid,user,pcpu,pmem,rss,comm --sort=-rss 2>/dev/null | head -13; fi"),
         ]
         if includeStatic {
             sections += [
                 ("hostname", "/bin/hostname 2>/dev/null || hostname 2>/dev/null || echo \"localhost\""),
-                ("os-release", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /usr/bin/sw_vers; else /bin/cat /etc/os-release; fi"),
+                ("os-release", "if [ \"$RAYON_KERNEL\" = Darwin ]; then /usr/bin/sw_vers; elif [ \"$RAYON_KERNEL\" = FreeBSD ]; then /usr/bin/uname -sr; else /bin/cat /etc/os-release; fi"),
             ]
         }
         let commands = sections.map { name, command in

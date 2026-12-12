@@ -22,7 +22,7 @@ public final class ServerStatusSampler {
     }
 
     private enum CPUCounters {
-        case linux(ProcParsers.ProcStat)
+        case ticks(ProcParsers.ProcStat)
         case darwin(times: [Int: ProcParsers.DarwinCPUTime], cpuCount: Int)
     }
 
@@ -87,6 +87,7 @@ public final class ServerStatusSampler {
         }
         kernelName = platform
         let isDarwin = platform == "Darwin"
+        let isFreeBSD = platform == "FreeBSD"
         if isDarwin || graphicsOutput?.contains(ServerStatus.noGraphicsMarker) == true {
             probesGraphics = false
         }
@@ -97,9 +98,11 @@ public final class ServerStatusSampler {
             let releasePayload = (sections["os-release"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if !hostname.isEmpty { sessionHostname = hostname }
             if !releasePayload.isEmpty {
-                sessionReleaseName = isDarwin
-                    ? ProcParsers.parseDarwinReleaseName(releasePayload)
-                    : ProcParsers.parseOsReleaseName(releasePayload)
+                switch platform {
+                case "Darwin": sessionReleaseName = ProcParsers.parseDarwinReleaseName(releasePayload)
+                case "FreeBSD": sessionReleaseName = releasePayload
+                default: sessionReleaseName = ProcParsers.parseOsReleaseName(releasePayload)
+                }
             }
         }
 
@@ -107,29 +110,40 @@ public final class ServerStatusSampler {
         var load = ServerStatus.SystemLoadInternal()
         let uptime: Double
         let counters: Counters
-        if isDarwin {
-            let processes = ProcParsers.parseDarwinProcessTimes(sections["cpu"] ?? "")
-            let cpuCount = Int((sections["ncpu"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        if isDarwin || isFreeBSD {
+            let cpu: CPUCounters?
+            if isDarwin {
+                let processes = ProcParsers.parseDarwinProcessTimes(sections["cpu"] ?? "")
+                let cpuCount = Int((sections["ncpu"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+                cpu = processes.times.isEmpty || cpuCount <= 0 ? nil : .darwin(times: processes.times, cpuCount: cpuCount)
+                status.memory = ServerStatus.MemoryInfo(darwinMemory: sections["mem"] ?? "")
+                load.runningProcess = processes.running
+                load.totalProcess = processes.times.count
+            } else {
+                let stat = ProcParsers.parseFreeBSDCPU(sections["cpu"] ?? "")
+                cpu = stat.summary == nil ? nil : .ticks(stat)
+                status.memory = ProcParsers.parseFreeBSDMemory(sections["mem"] ?? "")
+                let states = ProcParsers.splitWhitespaceRuns(sections["process-states"] ?? "")
+                load.runningProcess = states.count { $0.hasPrefix("R") }
+                load.totalProcess = states.count
+            }
             counters = Counters(
-                cpu: processes.times.isEmpty || cpuCount <= 0 ? nil : .darwin(times: processes.times, cpuCount: cpuCount),
-                network: ProcParsers.parseDarwinNetstat(sections["net"] ?? ""),
+                cpu: cpu,
+                network: ProcParsers.parseBSDNetstat(sections["net"] ?? ""),
                 serverClock: 0,
                 clientClock: clientClock
             )
-            status.memory = ServerStatus.MemoryInfo(darwinMemory: sections["mem"] ?? "")
-            if let average = ProcParsers.parseDarwinLoadavg(sections["loadavg"] ?? "") {
+            if let average = ProcParsers.parseBSDLoadavg(sections["loadavg"] ?? "") {
                 load.load1avg = average.load1
                 load.load5avg = average.load5
                 load.load15avg = average.load15
-                load.runningProcess = processes.running
-                load.totalProcess = processes.times.count
             }
-            uptime = ProcParsers.parseDarwinUptime(sections["uptime"] ?? "")
+            uptime = ProcParsers.parseBSDUptime(sections["uptime"] ?? "")
         } else {
             let stat = ProcParsers.parseProcStat(sections["cpu"] ?? "")
             uptime = ProcParsers.parseUptime(sections["uptime"] ?? "")
             counters = Counters(
-                cpu: stat.summary == nil ? nil : .linux(stat),
+                cpu: stat.summary == nil ? nil : .ticks(stat),
                 network: ProcParsers.parseNetDev(sections["net"] ?? ""),
                 serverClock: uptime,
                 clientClock: clientClock
@@ -151,7 +165,7 @@ public final class ServerStatusSampler {
         guard elapsed > 0 else { return .baseline }
 
         switch (previous.cpu, counters.cpu) {
-        case let (.linux(before)?, .linux(after)?):
+        case let (.ticks(before)?, .ticks(after)?):
             status.processor = ServerStatus.ProcessorInfo(before: before, after: after) ?? .init()
         case let (.darwin(before, _)?, .darwin(after, cpuCount)?):
             let summary = ProcParsers.darwinCPUPercent(before: before, after: after, interval: elapsed, cpuCount: cpuCount)
