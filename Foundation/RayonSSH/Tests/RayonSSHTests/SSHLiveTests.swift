@@ -600,6 +600,35 @@ final class SSHLiveTests: XCTestCase {
         await connection.close()
     }
 
+    func testSFTPBatchDownloadsFilesAndFolders() async throws {
+        let connection = try await connect([.password(password)])
+        let name = "rayon-batch-\(UUID().uuidString)"
+        let remote = "/tmp/\(name)"
+        let local = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: local) }
+        do {
+            let made = try await connection.execute("""
+            mkdir -p \(remote)/folder/nested && printf first > \(remote)/folder/a &&
+            printf second > \(remote)/folder/nested/b && dd if=/dev/zero of=\(remote)/large bs=32768 count=80
+            """)
+            XCTAssertEqual(made.status, 0, String(decoding: made.errorOutput, as: UTF8.self))
+            let sftp = try await connection.openSFTP()
+            let folder = local.appendingPathComponent("folder")
+            let large = local.appendingPathComponent("large")
+            try await sftp.download([("\(remote)/folder", folder), ("\(remote)/large", large)], onItemCompleted: { _ in }) { _ in }
+            XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("a"), encoding: .utf8), "first")
+            XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("nested/b"), encoding: .utf8), "second")
+            XCTAssertEqual(try Data(contentsOf: large), Data(count: 32_768 * 80))
+        } catch {
+            _ = try? await connection.execute("rm -rf \(remote)")
+            await connection.close()
+            throw error
+        }
+        _ = try await connection.execute("rm -rf \(remote)")
+        await connection.close()
+    }
+
     /// A link full of terminal output still opens channels, though the
     /// server's confirmation queues behind the output for longer than the
     /// connection's timeout.

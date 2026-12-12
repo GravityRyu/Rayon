@@ -8,8 +8,10 @@
 //
 
 @preconcurrency import Citadel
+import Darwin
 import Foundation
 import NIOCore
+import Synchronization
 
 /// One directory entry, as the server's `lstat` describes it.
 public struct SFTPEntry: Sendable, Hashable {
@@ -311,66 +313,164 @@ public struct SFTPSession: Sendable {
     /// Links to files inside a folder are copied as the files; links to
     /// folders are left out, since they can lead back up.
     public func download(_ remote: String, to local: URL, progress: @escaping @Sendable (SFTPProgress) -> Void) async throws {
-        try await download(remote, to: local, depth: 0, progress: progress)
+        try await download([(remote, local)], onItemCompleted: { _ in }, progress: progress)
     }
 
-    private func download(_ remote: String, to local: URL, depth: Int, progress: @escaping @Sendable (SFTPProgress) -> Void) async throws {
-        let attributes = try await client.getAttributes(at: remote)
+    /// A shared limit covers the selected items and every folder below them.
+    /// Reports how many selected items have completed and follows one file's
+    /// byte progress at a time. An interrupted file is removed.
+    public func download(
+        _ items: [(remote: String, local: URL)],
+        onItemCompleted: @escaping @Sendable (Int) async -> Void,
+        progress: @escaping @Sendable (SFTPProgress) -> Void
+    ) async throws {
+        let workers = 4
+        var pending = items.enumerated().reversed().map { root, item in
+            DownloadItem(remote: item.remote, local: item.local, depth: 0, root: root)
+        }
+        var remaining = Array(repeating: 1, count: items.count)
+        var completed = 0
+        var active = 0
+        var requestLimit = items.count == 1 ? Self.requestsInFlight * workers : Self.requestsInFlight
+        // Keep the progress display on one file until it finishes.
+        let displayedFile = Mutex<URL?>(nil)
+        try await withThrowingTaskGroup(of: (DownloadItem, [DownloadItem]).self) { group in
+            while !pending.isEmpty || active > 0 {
+                while active < workers, let item = pending.popLast() {
+                    let limit = requestLimit
+                    guard group.addTaskUnlessCancelled(operation: {
+                        let children = try await self.download(item, requestLimit: limit) { update in
+                            let shouldReport = displayedFile.withLock { file in
+                                if file == nil { file = item.local }
+                                return file == item.local
+                            }
+                            if shouldReport { progress(update) }
+                        }
+                        return (item, children)
+                    }) else { throw CancellationError() }
+                    active += 1
+                }
+                guard let (item, children) = try await group.next() else { break }
+                displayedFile.withLock { file in
+                    if file == item.local { file = nil }
+                }
+                active -= 1
+                if !children.isEmpty { requestLimit = Self.requestsInFlight }
+                pending.append(contentsOf: children.reversed())
+                remaining[item.root] += children.count - 1
+                if remaining[item.root] == 0 {
+                    completed += 1
+                    await onItemCompleted(completed)
+                }
+            }
+        }
+        try Task.checkCancellation()
+    }
+
+    private struct DownloadItem: Sendable {
+        let remote: String
+        let local: URL
+        let depth: Int
+        let root: Int
+    }
+
+    private func download(
+        _ item: DownloadItem,
+        requestLimit: Int,
+        progress: @escaping @Sendable (SFTPProgress) -> Void
+    ) async throws -> [DownloadItem] {
+        try Task.checkCancellation()
+        let attributes = try await client.getAttributes(at: item.remote)
         if SFTPEntry(name: "", attributes: attributes).isDirectory {
-            guard depth < Self.maxDepth else {
+            guard item.depth < Self.maxDepth else {
                 throw CocoaError(.fileReadUnknown, userInfo: [
-                    NSLocalizedDescriptionKey: String(localized: "\(remote) is more than \(Self.maxDepth) folders deep.", bundle: .module),
+                    NSLocalizedDescriptionKey: String(localized: "\(item.remote) is more than \(Self.maxDepth) folders deep.", bundle: .module),
                 ])
             }
-            try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
-            for entry in try await entries(at: remote) {
+            if item.depth == 0 {
+                try FileManager.default.createDirectory(at: item.local.deletingLastPathComponent(), withIntermediateDirectories: true)
+            }
+            guard mkdir(item.local.path, 0o777) == 0 else {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSFilePathErrorKey: item.local.path])
+            }
+            var children: [DownloadItem] = []
+            var names = SFTPDownloadNames(in: item.local)
+            for entry in try await entries(at: item.remote) {
                 try Task.checkCancellation()
-                let path = (remote as NSString).appendingPathComponent(entry.name)
+                let path = (item.remote as NSString).appendingPathComponent(entry.name)
                 // The listing describes a link itself; what it points to decides.
                 if entry.isLink, (try? await self.entry(at: path))?.isDirectory != false { continue }
-                let child = local.appendingPathComponent(entry.name)
+                let child = item.local.appendingPathComponent(entry.name)
                 // However URL reads the name, the file lands in this folder.
                 guard child.lastPathComponent == entry.name,
-                      child.deletingLastPathComponent().standardizedFileURL.path == local.standardizedFileURL.path
+                      child.deletingLastPathComponent().standardizedFileURL.path == item.local.standardizedFileURL.path
                 else { continue }
-                try await download(path, to: child, depth: depth + 1, progress: progress)
+                children.append(DownloadItem(remote: path, local: names.reserve(entry.name), depth: item.depth + 1, root: item.root))
             }
-            return
+            return children
         }
-        guard FileManager.default.createFile(atPath: local.path, contents: nil) else {
-            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: local.path])
+        // Two remote names may resolve to the same path on this volume.
+        let descriptor = open(item.local.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o666)
+        guard descriptor >= 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSFilePathErrorKey: item.local.path])
         }
-        let handle = try FileHandle(forWritingTo: local)
-        defer { try? handle.close() }
-        let file = try await client.openFile(filePath: remote, flags: .read)
-        var meter = TransferMeter(file: local.lastPathComponent, total: Int64(clamping: attributes.size ?? 0), report: progress)
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var complete = false
+        defer {
+            if !complete {
+                var opened = stat()
+                var named = stat()
+                // A retry or another process may have replaced this path.
+                if fstat(descriptor, &opened) == 0, lstat(item.local.path, &named) == 0,
+                   opened.st_dev == named.st_dev, opened.st_ino == named.st_ino
+                {
+                    _ = unlink(item.local.path)
+                }
+                try? handle.close()
+            }
+        }
+        let file = try await client.openFile(filePath: item.remote, flags: .read)
+        var meter = TransferMeter(file: item.local.lastPathComponent, total: Int64(clamping: attributes.size ?? 0), report: progress)
         // Reads ahead of the one being written, oldest first.
         var reads: [Task<ByteBuffer, Error>] = []
+        var offset: UInt64 = 0
         do {
             var requested: UInt64 = 0
-            var offset: UInt64 = 0
             while true {
-                while reads.count < Self.requestsInFlight {
+                // Use the advertised size to avoid a window of reads past EOF.
+                // Continue reading if the server did not report a size or the file grew.
+                let lastRequest = attributes.size.map { max($0, offset) } ?? UInt64.max
+                while reads.count < requestLimit, requested <= lastRequest {
                     let from = requested
-                    reads.append(Task { try await Self.read(file, from: from) })
+                    reads.append(Task {
+                        try Task.checkCancellation()
+                        return try await Self.read(file, from: from)
+                    })
                     requested += UInt64(Self.chunkSize)
                 }
                 try Task.checkCancellation()
                 let chunk = try await reads.removeFirst().value
+                try Task.checkCancellation()
                 try handle.write(contentsOf: chunk.readableBytesView)
                 offset += UInt64(chunk.readableBytes)
                 meter.advance(to: Int64(offset))
                 // Only the end of the file answers short.
                 if chunk.readableBytes < Self.chunkSize { break }
             }
-            meter.finish(at: Int64(offset))
-            for read in reads { read.cancel(); _ = await read.result }
-            try await file.close()
+            for read in reads { read.cancel() }
+            for read in reads { _ = await read.result }
         } catch {
-            for read in reads { read.cancel(); _ = await read.result }
+            for read in reads { read.cancel() }
+            for read in reads { _ = await read.result }
             try? await file.close()
             throw error
         }
+        try await file.close()
+        try Task.checkCancellation()
+        try handle.close()
+        complete = true
+        meter.finish(at: Int64(offset))
+        return []
     }
 
     /// The chunk at `offset`, whole unless the file ends in it: a server
