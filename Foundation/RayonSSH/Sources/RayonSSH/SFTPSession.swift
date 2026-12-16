@@ -355,12 +355,16 @@ public struct SFTPSession: Sendable {
                     while active < workers, let item = pending.popLast() {
                         let limit = requestLimit
                         guard group.addTaskUnlessCancelled(operation: {
-                            let children = try await self.download(item, requestLimit: limit) { update in
+                            let children = try await download(item, requestLimit: limit) { update in
                                 let shouldReport = displayedFile.withLock { file in
-                                    if file == nil { file = item.local }
+                                    if file == nil {
+                                        file = item.local
+                                    }
                                     return file == item.local
                                 }
-                                if shouldReport { progress(update) }
+                                if shouldReport {
+                                    progress(update)
+                                }
                             }
                             return (item, children)
                         }) else { throw CancellationError() }
@@ -368,10 +372,14 @@ public struct SFTPSession: Sendable {
                     }
                     guard let (item, children) = try await group.next() else { break }
                     displayedFile.withLock { file in
-                        if file == item.local { file = nil }
+                        if file == item.local {
+                            file = nil
+                        }
                     }
                     active -= 1
-                    if !children.isEmpty { requestLimit = Self.requestsInFlight }
+                    if !children.isEmpty {
+                        requestLimit = Self.requestsInFlight
+                    }
                     pending.append(contentsOf: children.reversed())
                     remaining[item.root] += children.count - 1
                     if remaining[item.root] == 0 {
@@ -416,7 +424,9 @@ public struct SFTPSession: Sendable {
                 try Task.checkCancellation()
                 let path = (item.remote as NSString).appendingPathComponent(entry.name)
                 // The listing describes a link itself; what it points to decides.
-                if entry.isLink, (try? await self.entry(at: path))?.isDirectory != false { continue }
+                if entry.isLink, await (try? self.entry(at: path))?.isDirectory != false {
+                    continue
+                }
                 let child = item.local.appendingPathComponent(entry.name)
                 // However URL reads the name, the file lands in this folder.
                 guard child.lastPathComponent == entry.name,
@@ -472,13 +482,23 @@ public struct SFTPSession: Sendable {
                 offset += UInt64(chunk.readableBytes)
                 meter.advance(to: Int64(offset))
                 // Only the end of the file answers short.
-                if chunk.readableBytes < Self.chunkSize { break }
+                if chunk.readableBytes < Self.chunkSize {
+                    break
+                }
             }
-            for read in reads { read.cancel() }
-            for read in reads { _ = await read.result }
+            for read in reads {
+                read.cancel()
+            }
+            for read in reads {
+                _ = await read.result
+            }
         } catch {
-            for read in reads { read.cancel() }
-            for read in reads { _ = await read.result }
+            for read in reads {
+                read.cancel()
+            }
+            for read in reads {
+                _ = await read.result
+            }
             try? await file.close()
             throw error
         }

@@ -8,7 +8,7 @@ import Testing
 
 struct FreeBSDMonitorTests {
     @Test
-    func samplesFreeBSDHostWithoutProcfs() throws {
+    func samplesFreeBSDHostWithoutProcfs() {
         let sampler = ServerStatusSampler()
         let before = """
         <<<RAYON-SECTION:platform>>>
@@ -74,11 +74,11 @@ struct FreeBSDMonitorTests {
         #expect(status.processor.summary.sumUsed == 50)
         #expect(status.processor.summary.sumSystem == 27.5)
         #expect(status.processor.cores.map(\.name) == ["cpu0", "cpu2"])
-        #expect(status.memory.memTotal == 1048576)
+        #expect(status.memory.memTotal == 1_048_576)
         #expect(status.memory.memFree == 16384)
         #expect(status.memory.memCached == 8192)
-        #expect(status.memory.swapTotal == 524288)
-        #expect(status.memory.swapFree == 458752)
+        #expect(status.memory.swapTotal == 524_288)
+        #expect(status.memory.swapFree == 458_752)
         #expect(status.network.elements.first { $0.device == "vtnet0" }?.rxBytesPerSec == 300)
         #expect(status.network.elements.first { $0.device == "lo0" }?.txBytesPerSec == 5)
         #expect(status.fileSystem.elements.first?.mountPoint == "/")

@@ -83,7 +83,7 @@ final class SFTPSessionTests: XCTestCase {
     }
 
     func testSerialDownloadFinishesNestedFilesInListingOrder() async throws {
-        let payload = String(repeating: "abcdefgh", count: 80_000)
+        let payload = String(repeating: "abcdefgh", count: 80000)
         let tree = FixedTreeSFTP([
             "/srv": [("first", "one"), ("folder", nil), ("last", "three")],
             "/srv/folder": [("second", payload)],
@@ -95,7 +95,9 @@ final class SFTPSessionTests: XCTestCase {
         let starts = OSAllocatedUnfairLock<[String]>(initialState: [])
         try await withSFTP(tree) { sftp in
             try await sftp.downloadSerially("/srv", to: destination) { update in
-                if update.completed == 0 { starts.withLock { $0.append(update.file) } }
+                if update.completed == 0 {
+                    starts.withLock { $0.append(update.file) }
+                }
             }
             XCTAssertEqual(tree.peakOpenFileHandles, 1)
             XCTAssertEqual(tree.openFileHandles, 0)
@@ -133,7 +135,7 @@ final class SFTPSessionTests: XCTestCase {
     #endif
 
     func testLargeDownloadKeepsRangesInOrderAndDoesNotOverwrite() async throws {
-        let payload = (33 ..< 113).map { String(repeating: String(UnicodeScalar($0)!), count: 32_000) }.joined() + "tail"
+        let payload = (33 ..< 113).map { String(repeating: String(UnicodeScalar($0)!), count: 32000) }.joined() + "tail"
         let tree = FixedTreeSFTP(["/srv": [("large", payload), ("other", "new")]])
         let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: destination) }
@@ -151,7 +153,7 @@ final class SFTPSessionTests: XCTestCase {
     }
 
     func testCancellingDownloadClosesItsHandle() async throws {
-        let payload = String(repeating: "0123456789abcdef", count: 10_000)
+        let payload = String(repeating: "0123456789abcdef", count: 10000)
         let tree = FixedTreeSFTP(["/srv": [("large", payload)]], readDelay: .milliseconds(100))
         let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: destination) }
@@ -160,7 +162,9 @@ final class SFTPSessionTests: XCTestCase {
             let transfer = Task {
                 defer { started.continuation.finish() }
                 try await sftp.download("/srv/large", to: destination) { progress in
-                    if progress.completed == 0 { started.continuation.yield(()) }
+                    if progress.completed == 0 {
+                        started.continuation.yield(())
+                    }
                 }
             }
             var iterator = started.stream.makeAsyncIterator()
@@ -208,7 +212,7 @@ final class SFTPSessionTests: XCTestCase {
         let caseSensitive = try folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
             .volumeSupportsCaseSensitiveNames == true
         let second = caseSensitive ? "a.txt" : "a.2.txt"
-        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)), ["A.txt", second])
+        XCTAssertEqual(try Set(FileManager.default.contentsOfDirectory(atPath: folder.path)), ["A.txt", second])
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("A.txt"), encoding: .utf8), "uppercase")
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(second), encoding: .utf8), "lowercase")
     }

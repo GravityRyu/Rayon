@@ -40,13 +40,27 @@ final class FixedTreeSFTP: SFTPDelegate {
     }
 
     /// The folders opened for listing, in order.
-    var openedFolders: [String] { opened.withLock { $0 } }
+    var openedFolders: [String] {
+        opened.withLock { $0 }
+    }
+
     /// Folder handles the client has not closed.
-    var openFolderHandles: Int { open.withLock { $0 } }
+    var openFolderHandles: Int {
+        open.withLock { $0 }
+    }
+
     /// File handles the client has not closed.
-    var openFileHandles: Int { openFiles.withLock { $0.count } }
-    var peakOpenFileHandles: Int { openFiles.withLock { $0.peak } }
-    var removedPaths: [String] { removed.withLock { $0 } }
+    var openFileHandles: Int {
+        openFiles.withLock { $0.count }
+    }
+
+    var peakOpenFileHandles: Int {
+        openFiles.withLock { $0.peak }
+    }
+
+    var removedPaths: [String] {
+        removed.withLock { $0 }
+    }
 
     private func fileData(of path: String) -> Data? {
         files.withLock { $0[path] }
@@ -146,7 +160,9 @@ final class FixedTreeSFTP: SFTPDelegate {
         }
 
         func read(at offset: UInt64, length: UInt32) async throws -> ByteBuffer {
-            if owner.readDelay > .zero { try await Task.sleep(for: owner.readDelay) }
+            if owner.readDelay > .zero {
+                try await Task.sleep(for: owner.readDelay)
+            }
             let data = owner.fileData(of: path) ?? Data()
             guard offset < data.count else { return ByteBuffer() }
             let end = min(data.count, Int(offset) + Int(length))
@@ -174,7 +190,9 @@ final class FixedTreeSFTP: SFTPDelegate {
                 wasClosed = true
                 return true
             }
-            if firstClose { owner.openFiles.withLock { $0.count -= 1 } }
+            if firstClose {
+                owner.openFiles.withLock { $0.count -= 1 }
+            }
             return .ok
         }
 

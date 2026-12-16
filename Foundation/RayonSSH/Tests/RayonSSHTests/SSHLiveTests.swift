@@ -642,7 +642,7 @@ final class SSHLiveTests: XCTestCase {
                 try await sftp.download([("\(remote)/folder", folder), ("\(remote)/large", large)], onItemCompleted: { _ in }) { _ in }
                 XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("a"), encoding: .utf8), "first")
                 XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("nested/b"), encoding: .utf8), "second")
-                XCTAssertEqual(try Data(contentsOf: large), Data(count: 32_768 * 80))
+                XCTAssertEqual(try Data(contentsOf: large), Data(count: 32768 * 80))
             } catch {
                 _ = try? await connection.execute("rm -rf \(remote)")
                 await connection.close()

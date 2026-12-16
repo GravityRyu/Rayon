@@ -65,7 +65,9 @@ public struct IdentityDraft: Equatable, Sendable {
         #if os(macOS)
             nickname = identity.nickname ?? ""
             useSecretive = identity.useSSHAgent && identity.useSecretive == true
-            if useSecretive { secretivePublicKey = identity.publicKey }
+            if useSecretive {
+                secretivePublicKey = identity.publicKey
+            }
         #endif
         if identity.useSSHAgent {
             method = .sshAgent
@@ -122,7 +124,9 @@ public struct IdentityDraft: Equatable, Sendable {
             result.useSecretive = result.useSSHAgent && useSecretive ? true : nil
         #else
             // Edits on iOS preserve a Mac's agent selection until the person changes methods.
-            if !result.useSSHAgent { result.useSecretive = nil }
+            if !result.useSSHAgent {
+                result.useSecretive = nil
+            }
         #endif
         switch method {
         case .keyPair:
@@ -143,7 +147,9 @@ public struct IdentityDraft: Equatable, Sendable {
                     result.publicKey = ""
                 }
             #else
-                if identity.useSecretive != true { result.publicKey = "" }
+                if identity.useSecretive != true {
+                    result.publicKey = ""
+                }
             #endif
         }
         result.comment = comment

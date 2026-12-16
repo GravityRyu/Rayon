@@ -1,3 +1,8 @@
+//
+//  SFTPDownloadNames.swift
+//  RayonSSH
+//
+
 import Darwin
 import Foundation
 

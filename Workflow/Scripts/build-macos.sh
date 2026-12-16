@@ -79,20 +79,20 @@ thin_embedded_code() {
     local binary archs temporary
     find "$APP_PATH/Contents" -type f \( -perm +111 -o -name '*.dylib' -o -name '*.so' \) -print0 \
         | while IFS= read -r -d '' binary; do
-        archs="$(/usr/bin/lipo -archs "$binary" 2>/dev/null)" || continue
-        [[ "$archs" != arm64 ]] || continue
-        if [[ " $archs " != *" arm64 "* ]]; then
-            printf 'No arm64 slice in %s (%s)\n' "$binary" "$archs" >&2
-            return 1
-        fi
-        temporary="$(mktemp "$binary.thin.XXXXXX")"
-        if ! /usr/bin/lipo "$binary" -thin arm64 -output "$temporary" \
-            || ! chmod "$(stat -f '%Lp' "$binary")" "$temporary" \
-            || ! mv -f "$temporary" "$binary"; then
-            rm -f "$temporary"
-            return 1
-        fi
-    done
+            archs="$(/usr/bin/lipo -archs "$binary" 2>/dev/null)" || continue
+            [[ "$archs" != arm64 ]] || continue
+            if [[ " $archs " != *" arm64 "* ]]; then
+                printf 'No arm64 slice in %s (%s)\n' "$binary" "$archs" >&2
+                return 1
+            fi
+            temporary="$(mktemp "$binary.thin.XXXXXX")"
+            if ! /usr/bin/lipo "$binary" -thin arm64 -output "$temporary" \
+                || ! chmod "$(stat -f '%Lp' "$binary")" "$temporary" \
+                || ! mv -f "$temporary" "$binary"; then
+                rm -f "$temporary"
+                return 1
+            fi
+        done
 }
 thin_embedded_code
 

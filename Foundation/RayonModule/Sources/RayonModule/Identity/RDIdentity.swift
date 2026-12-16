@@ -113,7 +113,9 @@ public struct RDIdentity: StoredRecord {
 
     public var displayName: String {
         #if os(macOS)
-            if let nickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines), !nickname.isEmpty { return nickname }
+            if let nickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines), !nickname.isEmpty {
+                return nickname
+            }
         #endif
         return username
     }
@@ -153,7 +155,9 @@ public struct RDIdentity: StoredRecord {
     public func getKeyType() -> String {
         if useSSHAgent {
             #if os(macOS)
-                if useSecretive == true { return "Secretive" }
+                if useSecretive == true {
+                    return "Secretive"
+                }
             #endif
             return String(localized: "SSH Agent", bundle: .module)
         } else if privateKey.count > 0, publicKey.count > 0 {

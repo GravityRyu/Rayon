@@ -486,7 +486,9 @@ public class FileTransferContext: ObservableObject, Identifiable, Equatable {
                 #if os(macOS)
                     try Task.checkCancellation()
                     let downloads = items.map { (remote: $0.path, local: names.reserve($0.lastPathComponent)) }
-                    if items.count > 1 { totalProgress = Self.progress(0, of: items.count) }
+                    if items.count > 1 {
+                        totalProgress = Self.progress(0, of: items.count)
+                    }
                     try await sftp?.download(downloads, onItemCompleted: { [weak self, count = items.count] completed in
                         guard count > 1 else { return }
                         await MainActor.run {
