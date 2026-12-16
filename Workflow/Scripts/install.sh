@@ -1,13 +1,12 @@
 #!/bin/bash
 
-# Build and install Rayon on this Mac by default. An explicit iOS install
-# targets every reachable iPhone and iPad paired with this Mac.
+# Build Rayon and install it on this Mac and on every iPhone and iPad that is
+# paired with it and reachable (over USB or the local network).
 #
 # Usage:
-#   bash Workflow/Scripts/install.sh            # /Applications only
+#   bash Workflow/Scripts/install.sh            # Mac and devices
 #   bash Workflow/Scripts/install.sh mac        # /Applications only
 #   bash Workflow/Scripts/install.sh ios        # iPhone and iPad only
-#   bash Workflow/Scripts/install.sh all        # Mac and devices
 #
 # The Mac app is installed by install-macos.sh. A running copy is asked to
 # quit first, as ⌘Q would; if it is still running after a minute (a question
@@ -30,7 +29,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/.build/DerivedData}"
 BUNDLE_ID="me.mizorewww.rayon"
-TARGET="${1:-mac}"
+TARGET="${1:-all}"
 
 case "$TARGET" in
     all|mac|ios) ;;
