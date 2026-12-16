@@ -82,31 +82,55 @@ final class SFTPSessionTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("kept.txt"), encoding: .utf8), "kept")
     }
 
-    func testBatchAndNestedDownloadsShareTheWorkerLimit() async throws {
-        let listing = (0 ..< 8).map { index in ("file-\(index)", Optional("content-\(index)")) }
-        let tree = FixedTreeSFTP(
-            ["/srv": [("folder", nil), ("standalone", "other")], "/srv/folder": listing],
-            readDelay: .milliseconds(50)
-        )
+    func testSerialDownloadFinishesNestedFilesInListingOrder() async throws {
+        let payload = String(repeating: "abcdefgh", count: 80_000)
+        let tree = FixedTreeSFTP([
+            "/srv": [("first", "one"), ("folder", nil), ("last", "three")],
+            "/srv/folder": [("second", payload)],
+        ])
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
-        let folder = scratch.appendingPathComponent("folder")
-        let standalone = scratch.appendingPathComponent("standalone")
-        let events = OSAllocatedUnfairLock<[Int]>(initialState: [])
+        let destination = scratch.appendingPathComponent("srv")
+        let starts = OSAllocatedUnfairLock<[String]>(initialState: [])
         try await withSFTP(tree) { sftp in
-            try await sftp.download([("/srv/folder", folder), ("/srv/standalone", standalone)], onItemCompleted: { count in
-                events.withLock { $0.append(count) }
-            }) { _ in }
-            XCTAssertEqual(tree.peakOpenFileHandles, 4)
+            try await sftp.downloadSerially("/srv", to: destination) { update in
+                if update.completed == 0 { starts.withLock { $0.append(update.file) } }
+            }
+            XCTAssertEqual(tree.peakOpenFileHandles, 1)
             XCTAssertEqual(tree.openFileHandles, 0)
         }
-        XCTAssertEqual(events.withLock { $0 }, [1, 2])
-        XCTAssertEqual(try String(contentsOf: standalone, encoding: .utf8), "other")
-        for (name, contents) in listing {
-            XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8), contents)
-        }
+        XCTAssertEqual(starts.withLock { $0 }, ["first", "second", "last"])
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("folder/second"), encoding: .utf8), payload)
     }
+
+    #if os(macOS)
+        func testBatchAndNestedDownloadsShareTheWorkerLimit() async throws {
+            let listing = (0 ..< 8).map { index in ("file-\(index)", Optional("content-\(index)")) }
+            let tree = FixedTreeSFTP(
+                ["/srv": [("folder", nil), ("standalone", "other")], "/srv/folder": listing],
+                readDelay: .milliseconds(50)
+            )
+            let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            let folder = scratch.appendingPathComponent("folder")
+            let standalone = scratch.appendingPathComponent("standalone")
+            let events = OSAllocatedUnfairLock<[Int]>(initialState: [])
+            try await withSFTP(tree) { sftp in
+                try await sftp.download([("/srv/folder", folder), ("/srv/standalone", standalone)], onItemCompleted: { count in
+                    events.withLock { $0.append(count) }
+                }) { _ in }
+                XCTAssertEqual(tree.peakOpenFileHandles, 4)
+                XCTAssertEqual(tree.openFileHandles, 0)
+            }
+            XCTAssertEqual(events.withLock { $0 }, [1, 2])
+            XCTAssertEqual(try String(contentsOf: standalone, encoding: .utf8), "other")
+            for (name, contents) in listing {
+                XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8), contents)
+            }
+        }
+    #endif
 
     func testLargeDownloadKeepsRangesInOrderAndDoesNotOverwrite() async throws {
         let payload = (33 ..< 113).map { String(repeating: String(UnicodeScalar($0)!), count: 32_000) }.joined() + "tail"

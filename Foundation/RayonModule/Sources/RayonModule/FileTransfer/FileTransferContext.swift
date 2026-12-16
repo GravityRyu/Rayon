@@ -482,16 +482,25 @@ public class FileTransferContext: ObservableObject, Identifiable, Equatable {
             self.currentProgressCancelable = true
             putInformation(String(localized: "Downloading...", bundle: .module))
             do {
-                try Task.checkCancellation()
                 var names = SFTPDownloadNames(in: toDir)
-                let downloads = items.map { (remote: $0.path, local: names.reserve($0.lastPathComponent)) }
-                if items.count > 1 { totalProgress = Self.progress(0, of: items.count) }
-                try await sftp?.download(downloads, onItemCompleted: { [weak self, count = items.count] completed in
-                    guard count > 1 else { return }
-                    await MainActor.run {
-                        self?.totalProgress = Self.progress(completed, of: count)
+                #if os(macOS)
+                    try Task.checkCancellation()
+                    let downloads = items.map { (remote: $0.path, local: names.reserve($0.lastPathComponent)) }
+                    if items.count > 1 { totalProgress = Self.progress(0, of: items.count) }
+                    try await sftp?.download(downloads, onItemCompleted: { [weak self, count = items.count] completed in
+                        guard count > 1 else { return }
+                        await MainActor.run {
+                            self?.totalProgress = Self.progress(completed, of: count)
+                        }
+                    }) { [weak self] in self?.reportProgress($0) }
+                #else
+                    for (index, item) in items.enumerated() {
+                        try Task.checkCancellation()
+                        totalProgress = Self.progress(index, of: items.count)
+                        let destination = names.reserve(item.lastPathComponent)
+                        try await sftp?.download(item.path, to: destination) { [weak self] in self?.reportProgress($0) }
                     }
-                }) { [weak self] in self?.reportProgress($0) }
+                #endif
                 putInformation(String(localized: "Download Completed", bundle: .module))
                 FileTransferManager.shared.onDownloadCompleted?()
             } catch {

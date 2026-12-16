@@ -11,7 +11,9 @@
 import Darwin
 import Foundation
 import NIOCore
-import Synchronization
+#if os(macOS)
+    import Synchronization
+#endif
 
 /// One directory entry, as the server's `lstat` describes it.
 public struct SFTPEntry: Sendable, Hashable {
@@ -313,59 +315,74 @@ public struct SFTPSession: Sendable {
     /// Links to files inside a folder are copied as the files; links to
     /// folders are left out, since they can lead back up.
     public func download(_ remote: String, to local: URL, progress: @escaping @Sendable (SFTPProgress) -> Void) async throws {
-        try await download([(remote, local)], onItemCompleted: { _ in }, progress: progress)
+        #if os(macOS)
+            try await download([(remote, local)], onItemCompleted: { _ in }, progress: progress)
+        #else
+            try await downloadSerially(remote, to: local, progress: progress)
+        #endif
     }
 
-    /// A shared limit covers the selected items and every folder below them.
-    /// Reports how many selected items have completed and follows one file's
-    /// byte progress at a time. An interrupted file is removed.
-    public func download(
-        _ items: [(remote: String, local: URL)],
-        onItemCompleted: @escaping @Sendable (Int) async -> Void,
-        progress: @escaping @Sendable (SFTPProgress) -> Void
-    ) async throws {
-        let workers = 4
-        var pending = items.enumerated().reversed().map { root, item in
-            DownloadItem(remote: item.remote, local: item.local, depth: 0, root: root)
+    /// iOS visits one file at a time in listing order, with the usual read-ahead window.
+    func downloadSerially(_ remote: String, to local: URL, progress: @escaping @Sendable (SFTPProgress) -> Void) async throws {
+        var pending = [DownloadItem(remote: remote, local: local, depth: 0, root: 0)]
+        while let item = pending.popLast() {
+            let children = try await download(item, requestLimit: Self.requestsInFlight, progress: progress)
+            pending.append(contentsOf: children.reversed())
         }
-        var remaining = Array(repeating: 1, count: items.count)
-        var completed = 0
-        var active = 0
-        var requestLimit = items.count == 1 ? Self.requestsInFlight * workers : Self.requestsInFlight
-        // Keep the progress display on one file until it finishes.
-        let displayedFile = Mutex<URL?>(nil)
-        try await withThrowingTaskGroup(of: (DownloadItem, [DownloadItem]).self) { group in
-            while !pending.isEmpty || active > 0 {
-                while active < workers, let item = pending.popLast() {
-                    let limit = requestLimit
-                    guard group.addTaskUnlessCancelled(operation: {
-                        let children = try await self.download(item, requestLimit: limit) { update in
-                            let shouldReport = displayedFile.withLock { file in
-                                if file == nil { file = item.local }
-                                return file == item.local
+    }
+
+    #if os(macOS)
+        /// A shared limit covers the selected items and every folder below them.
+        /// Reports how many selected items have completed and follows one file's
+        /// byte progress at a time. An interrupted file is removed.
+        public func download(
+            _ items: [(remote: String, local: URL)],
+            onItemCompleted: @escaping @Sendable (Int) async -> Void,
+            progress: @escaping @Sendable (SFTPProgress) -> Void
+        ) async throws {
+            let workers = 4
+            var pending = items.enumerated().reversed().map { root, item in
+                DownloadItem(remote: item.remote, local: item.local, depth: 0, root: root)
+            }
+            var remaining = Array(repeating: 1, count: items.count)
+            var completed = 0
+            var active = 0
+            var requestLimit = items.count == 1 ? Self.requestsInFlight * workers : Self.requestsInFlight
+            // Keep the progress display on one file until it finishes.
+            let displayedFile = Mutex<URL?>(nil)
+            try await withThrowingTaskGroup(of: (DownloadItem, [DownloadItem]).self) { group in
+                while !pending.isEmpty || active > 0 {
+                    while active < workers, let item = pending.popLast() {
+                        let limit = requestLimit
+                        guard group.addTaskUnlessCancelled(operation: {
+                            let children = try await self.download(item, requestLimit: limit) { update in
+                                let shouldReport = displayedFile.withLock { file in
+                                    if file == nil { file = item.local }
+                                    return file == item.local
+                                }
+                                if shouldReport { progress(update) }
                             }
-                            if shouldReport { progress(update) }
-                        }
-                        return (item, children)
-                    }) else { throw CancellationError() }
-                    active += 1
-                }
-                guard let (item, children) = try await group.next() else { break }
-                displayedFile.withLock { file in
-                    if file == item.local { file = nil }
-                }
-                active -= 1
-                if !children.isEmpty { requestLimit = Self.requestsInFlight }
-                pending.append(contentsOf: children.reversed())
-                remaining[item.root] += children.count - 1
-                if remaining[item.root] == 0 {
-                    completed += 1
-                    await onItemCompleted(completed)
+                            return (item, children)
+                        }) else { throw CancellationError() }
+                        active += 1
+                    }
+                    guard let (item, children) = try await group.next() else { break }
+                    displayedFile.withLock { file in
+                        if file == item.local { file = nil }
+                    }
+                    active -= 1
+                    if !children.isEmpty { requestLimit = Self.requestsInFlight }
+                    pending.append(contentsOf: children.reversed())
+                    remaining[item.root] += children.count - 1
+                    if remaining[item.root] == 0 {
+                        completed += 1
+                        await onItemCompleted(completed)
+                    }
                 }
             }
+            try Task.checkCancellation()
         }
-        try Task.checkCancellation()
-    }
+    #endif
 
     private struct DownloadItem: Sendable {
         let remote: String
