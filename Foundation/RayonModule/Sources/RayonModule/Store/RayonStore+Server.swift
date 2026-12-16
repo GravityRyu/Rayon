@@ -176,7 +176,7 @@ public extension RayonStore {
         var pendingProxyJump: [(machineID: UUID, jumpAlias: String)] = []
 
         var newMachines: [RDMachine] = []
-        var knownIdentities = identities
+        var knownIdentities = identities.filter(\.isSelectableForSSH)
         let existingConfigFolder = folder(named: "SSH Config")
         let sshConfigFolder = existingConfigFolder ?? createFolder(named: "SSH Config")
 

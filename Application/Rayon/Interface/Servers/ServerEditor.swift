@@ -289,8 +289,13 @@ struct ServerEditor: View {
                     Text("Choose…").tag(RDIdentity.ID?.some(missing))
                 }
                 ForEach(identities) { item in
-                    Text(item.group.isEmpty ? item.username : "\(item.username) · \(item.group)")
-                        .tag(RDIdentity.ID?.some(item.id))
+                    #if os(macOS)
+                        Text(verbatim: item.shortDescription())
+                            .tag(RDIdentity.ID?.some(item.id))
+                    #else
+                        Text(item.group.isEmpty ? item.username : "\(item.username) · \(item.group)")
+                            .tag(RDIdentity.ID?.some(item.id))
+                    #endif
                 }
             }
             FormField("User name", text: $draft.sshUsername, prompt: Text(sshUsernamePlaceholder), code: true)
@@ -306,7 +311,16 @@ struct ServerEditor: View {
     }
 
     private var identities: [RDIdentity] {
-        store.identities.sorted { $0.username.localizedStandardCompare($1.username) == .orderedAscending }
+        #if os(macOS)
+            store.identities.sorted(using: [
+                KeyPathComparator(\RDIdentity.displayName, comparator: .localizedStandard),
+                KeyPathComparator(\RDIdentity.username, comparator: .localizedStandard),
+            ])
+        #else
+            store.identities
+                .filter { $0.isSelectableForSSH || $0.id == draft.identity }
+                .sorted { $0.username.localizedStandardCompare($1.username) == .orderedAscending }
+        #endif
     }
 
     private var existingFolders: [String] {

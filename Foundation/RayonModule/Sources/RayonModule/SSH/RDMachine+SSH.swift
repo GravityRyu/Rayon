@@ -290,6 +290,20 @@ extension RDIdentity {
     func sshCredentials(environment: [String: String] = ProcessInfo.processInfo.environment) throws -> [SSHCredential] {
         if useSSHAgent {
             #if os(macOS)
+                if useSecretive == true {
+                    let key: SSHHostKey?
+                    if publicKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        key = nil
+                    } else {
+                        guard let selectedKey = Self.parseSecretivePublicKey(publicKey) else {
+                            throw SSHFailure(message: String(localized: "The Secretive public key is invalid.", bundle: .module), unreachable: false)
+                        }
+                        key = selectedKey
+                    }
+                    let socket = FileManager.default.homeDirectoryForCurrentUser
+                        .appendingPathComponent("Library/Containers/com.maxgoedjen.Secretive.SecretAgent/Data/socket.ssh")
+                    return [.agent(SSHAgent(socketPath: socket.path, publicKey: key))]
+                }
                 // The agent of the person's login session, as ssh and
                 // libssh2 find it; launchd sets it for every app.
                 guard let socket = environment["SSH_AUTH_SOCK"], !socket.isEmpty else {
@@ -310,9 +324,20 @@ extension RDIdentity {
     }
 
     /// What the identity signs in with, for a status line: its key type
-    /// and, when it has them, its group and comment.
+    /// and, when it has them, its nickname, group and comment.
     var signInDescription: String {
         var text = getKeyType()
+        #if os(macOS)
+            if let nickname {
+                let safeNickname = nickname
+                    .components(separatedBy: .controlCharacters.union(.newlines))
+                    .joined(separator: " ")
+                    .trimmingCharacters(in: .whitespaces)
+                if !safeNickname.isEmpty {
+                    text += " · \(safeNickname)"
+                }
+            }
+        #endif
         if !group.isEmpty { text = String(localized: "\(text) from \(group)", bundle: .module) }
         if !comment.isEmpty { text += " (\(comment))" }
         return text

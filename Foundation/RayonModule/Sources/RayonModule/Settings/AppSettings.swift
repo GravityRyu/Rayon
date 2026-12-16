@@ -32,6 +32,10 @@ public enum AppSettings {
 
     // MARK: Connection
 
+    #if os(macOS)
+        /// Prefills the username when creating an SSH identity on this Mac.
+        public static let defaultSSHUsername = SettingKey("connection.defaultSSHUsername", default: "", scope: .deviceLocal)
+    #endif
     /// Seconds to wait for a server.
     public static let connectionTimeout = SettingKey("connection.timeout", default: 5, scope: .synced)
     public static let installsTerminfo = SettingKey("connection.installsTerminfo", default: true, scope: .synced)
@@ -95,7 +99,7 @@ public enum AppSettings {
     /// The one-time notice on Home was answered.
     public static let telemetryNoticeShown = SettingKey("telemetry.noticeShown", default: false, scope: .deviceLocal)
 
-    public static let all: [any AnySettingKey] = [
+    private static let sharedKeys: [any AnySettingKey] = [
         appearance, animatesHome,
         showsSessionOnConnect, confirmsClosingSession,
         remembersRecent, recentLimit, remembersRecentCommands,
@@ -109,6 +113,12 @@ public enum AppSettings {
         syncEnabled, syncsServers, syncsIdentities, syncsSnippets, syncsPortForwards, syncsTerminalSettings, syncsAppSettings,
         telemetryLevel, telemetryNoticeShown,
     ]
+
+    #if os(macOS)
+        public static let all = sharedKeys + [defaultSSHUsername]
+    #else
+        public static let all = sharedKeys
+    #endif
 
     /// The keys iCloud carries.
     public static let syncedKeys: Set<String> = Set(all.filter { $0.scope == .synced }.map(\.key))

@@ -143,6 +143,12 @@ public actor SSHConnectionPool {
             feed(identity.password)
             feed(identity.privateKey)
             feed(identity.publicKey)
+            #if os(macOS)
+                if identity.useSSHAgent, identity.useSecretive == true {
+                    feed("secretive")
+                    continue
+                }
+            #endif
             feed(identity.useSSHAgent ? "agent" : "")
         }
         let mac = hash.finalize()

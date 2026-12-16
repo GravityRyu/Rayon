@@ -1405,6 +1405,40 @@
         }
       }
     },
+    "The selected public key was not found in the SSH agent.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La clave pública seleccionada no se encuentra en el agente SSH."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La clé publique sélectionnée est introuvable dans l’agent SSH."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した公開鍵が SSH エージェントに見つかりませんでした。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH 代理中找不到选定的公钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 SSH 代理程式中找不到選取的公開金鑰。"
+          }
+        }
+      }
+    },
     "The server did not accept any of the credentials.": {
       "localizations": {
         "es": {

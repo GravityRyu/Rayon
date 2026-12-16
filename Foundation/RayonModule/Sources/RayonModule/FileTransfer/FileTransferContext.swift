@@ -482,12 +482,25 @@ public class FileTransferContext: ObservableObject, Identifiable, Equatable {
             self.currentProgressCancelable = true
             putInformation(String(localized: "Downloading...", bundle: .module))
             do {
-                for (index, item) in items.enumerated() {
+                var names = SFTPDownloadNames(in: toDir)
+                #if os(macOS)
                     try Task.checkCancellation()
-                    totalProgress = Self.progress(index, of: items.count)
-                    let destination = Self.freeDestination(for: item, in: toDir)
-                    try await sftp?.download(item.path, to: destination) { [weak self] in self?.reportProgress($0) }
-                }
+                    let downloads = items.map { (remote: $0.path, local: names.reserve($0.lastPathComponent)) }
+                    if items.count > 1 { totalProgress = Self.progress(0, of: items.count) }
+                    try await sftp?.download(downloads, onItemCompleted: { [weak self, count = items.count] completed in
+                        guard count > 1 else { return }
+                        await MainActor.run {
+                            self?.totalProgress = Self.progress(completed, of: count)
+                        }
+                    }) { [weak self] in self?.reportProgress($0) }
+                #else
+                    for (index, item) in items.enumerated() {
+                        try Task.checkCancellation()
+                        totalProgress = Self.progress(index, of: items.count)
+                        let destination = names.reserve(item.lastPathComponent)
+                        try await sftp?.download(item.path, to: destination) { [weak self] in self?.reportProgress($0) }
+                    }
+                #endif
                 putInformation(String(localized: "Download Completed", bundle: .module))
                 FileTransferManager.shared.onDownloadCompleted?()
             } catch {
@@ -501,20 +514,5 @@ public class FileTransferContext: ObservableObject, Identifiable, Equatable {
         let progress = Progress(totalUnitCount: Int64(total))
         progress.completedUnitCount = Int64(completed)
         return progress
-    }
-
-    /// `item`'s name in `folder`, or "name.2.ext", "name.3.ext"… when taken.
-    nonisolated static func freeDestination(for item: URL, in folder: URL) -> URL {
-        let base = folder.appendingPathComponent(item.lastPathComponent)
-        let ext = base.pathExtension
-        var candidate = base
-        var duplicate = 1
-        while FileManager.default.fileExists(atPath: candidate.path) {
-            duplicate += 1
-            var path = base.deletingPathExtension().path + ".\(duplicate)"
-            if !ext.isEmpty { path += ".\(ext)" }
-            candidate = URL(fileURLWithPath: path)
-        }
-        return candidate
     }
 }

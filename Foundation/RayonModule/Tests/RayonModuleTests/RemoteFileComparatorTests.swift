@@ -53,14 +53,4 @@ final class RemoteFileComparatorTests: XCTestCase {
         XCTAssertEqual(file("b.txt").id, URL(fileURLWithPath: "/srv/b.txt"))
         XCTAssertEqual(file("b.txt", size: 1).id, file("b.txt", size: 2).id)
     }
-
-    func testADownloadTakesAFreeName() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let item = URL(fileURLWithPath: "/srv/notes.txt")
-        XCTAssertEqual(FileTransferContext.freeDestination(for: item, in: folder).lastPathComponent, "notes.txt")
-        FileManager.default.createFile(atPath: folder.appendingPathComponent("notes.txt").path, contents: nil)
-        XCTAssertEqual(FileTransferContext.freeDestination(for: item, in: folder).lastPathComponent, "notes.2.txt")
-    }
 }

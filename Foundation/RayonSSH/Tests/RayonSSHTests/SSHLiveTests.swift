@@ -148,6 +148,28 @@ final class SSHLiveTests: XCTestCase {
         await connection.close()
     }
 
+    #if os(macOS)
+        func testAnAgentOfferedAsOnePublicKeyIgnoresCommentsAndOtherKeys() async throws {
+            let daemon = try agent(holding: ["rsa-unknown", "ecdsa"])
+            let selected = try String(contentsOf: keys.appendingPathComponent("ecdsa.pub"), encoding: .utf8)
+            let fields = selected.split(whereSeparator: \.isWhitespace)
+            let key = try XCTUnwrap(SSHHostKey(openSSH: "\(fields[0])\t\(fields[1]) another comment"))
+            let limited = SSHAgent(socketPath: daemon.socketPath, publicKey: key)
+            let identities = try await limited.identities()
+            XCTAssertEqual(identities.map(\.comment), ["ecdsa"])
+            let connection = try await connect([.agent(limited)])
+            await connection.close()
+
+            let missing = try String(contentsOf: keys.appendingPathComponent("ed25519.pub"), encoding: .utf8)
+            let missingKey = try XCTUnwrap(SSHHostKey(openSSH: missing))
+            let unavailable = SSHAgent(socketPath: daemon.socketPath, publicKey: missingKey)
+            do {
+                _ = try await unavailable.identities()
+                XCTFail("The SSH agent did not have the selected key.")
+            } catch SSHError.agentUnavailable {}
+        }
+    #endif
+
     /// A key the agent will not sign with (its confirmation declined)
     /// is passed over for the next one.
     func testAKeyTheAgentRefusesIsPassedOver() async throws {
@@ -599,6 +621,37 @@ final class SSHLiveTests: XCTestCase {
         XCTAssertEqual(same.status, 0, String(decoding: same.output, as: UTF8.self))
         await connection.close()
     }
+
+    #if os(macOS)
+        func testSFTPBatchDownloadsFilesAndFolders() async throws {
+            let connection = try await connect([.password(password)])
+            let name = "rayon-batch-\(UUID().uuidString)"
+            let remote = "/tmp/\(name)"
+            let local = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: local) }
+            do {
+                let made = try await connection.execute("""
+                mkdir -p \(remote)/folder/nested && printf first > \(remote)/folder/a &&
+                printf second > \(remote)/folder/nested/b && dd if=/dev/zero of=\(remote)/large bs=32768 count=80
+                """)
+                XCTAssertEqual(made.status, 0, String(decoding: made.errorOutput, as: UTF8.self))
+                let sftp = try await connection.openSFTP()
+                let folder = local.appendingPathComponent("folder")
+                let large = local.appendingPathComponent("large")
+                try await sftp.download([("\(remote)/folder", folder), ("\(remote)/large", large)], onItemCompleted: { _ in }) { _ in }
+                XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("a"), encoding: .utf8), "first")
+                XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("nested/b"), encoding: .utf8), "second")
+                XCTAssertEqual(try Data(contentsOf: large), Data(count: 32_768 * 80))
+            } catch {
+                _ = try? await connection.execute("rm -rf \(remote)")
+                await connection.close()
+                throw error
+            }
+            _ = try await connection.execute("rm -rf \(remote)")
+            await connection.close()
+        }
+    #endif
 
     /// A link full of terminal output still opens channels, though the
     /// server's confirmation queues behind the output for longer than the

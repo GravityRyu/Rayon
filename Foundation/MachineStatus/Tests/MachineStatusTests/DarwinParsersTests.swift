@@ -41,9 +41,9 @@ struct DarwinParsersTests {
 
     @Test
     func darwinLoadavgMemoryNetstatAndSystemInfo() {
-        let load = ProcParsers.parseDarwinLoadavg("{ 10.83 6.62 6.06 }\n")
+        let load = ProcParsers.parseBSDLoadavg("{ 10.83 6.62 6.06 }\n")
         #expect(abs((load?.load1 ?? 0) - 10.83) < 0.001 && abs((load?.load15 ?? 0) - 6.06) < 0.001)
-        #expect(ProcParsers.parseDarwinLoadavg("garbage") == nil)
+        #expect(ProcParsers.parseBSDLoadavg("garbage") == nil)
 
         let memory = ServerStatus.MemoryInfo(darwinMemory: """
         hw.memsize: 17179869184
@@ -81,15 +81,15 @@ struct DarwinParsersTests {
         en0        1500  <Link#11>   be:c4:9b:88:a5:08    25     0      3000       40     0      6000     0
         gif0       1280  <Link#2>                             1     0        64        2     0       128     0
         """
-        let network = ServerStatus.NetworkInfo(before: ProcParsers.parseDarwinNetstat(before), after: ProcParsers.parseDarwinNetstat(after), interval: 1)
+        let network = ServerStatus.NetworkInfo(before: ProcParsers.parseBSDNetstat(before), after: ProcParsers.parseBSDNetstat(after), interval: 1)
         #expect(network.elements.count == 3)
         #expect(network.elements.first { $0.device == "en0" }?.rxBytesPerSec == 2000)
         #expect(network.elements.first { $0.device == "en0" }?.txBytesPerSec == 4000)
         #expect(network.elements.first { $0.device == "lo0" }?.rxBytesPerSec == 50)
         #expect(network.elements.first { $0.device == "gif0" }?.txBytesPerSec == 128)
 
-        #expect(ProcParsers.parseDarwinUptime("1000\n{ sec = 750, usec = 912078 } Sat Oct 17 21:39:26 2026\n") == 250)
-        #expect(ProcParsers.parseDarwinUptime("garbage") == 0)
+        #expect(ProcParsers.parseBSDUptime("1000\n{ sec = 750, usec = 912078 } Sat Oct 17 21:39:26 2026\n") == 250)
+        #expect(ProcParsers.parseBSDUptime("garbage") == 0)
         #expect(ProcParsers.parseDarwinReleaseName("ProductName:            macOS\nProductVersion:         27.2\nBuildVersion:           26B5112a") == "macOS 27.2")
     }
 

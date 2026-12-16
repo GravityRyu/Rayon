@@ -17,12 +17,16 @@ struct IdentityPicker: View {
     private var store: RayonStore { .shared }
     @State private var selection: RDIdentity.ID?
     @State private var creating = false
-    @State private var sortOrder = [KeyPathComparator(\RDIdentity.username, comparator: .localizedStandard)]
+    #if os(macOS)
+        @State private var sortOrder = [KeyPathComparator(\RDIdentity.displayName, comparator: .localizedStandard)]
+    #else
+        @State private var sortOrder = [KeyPathComparator(\RDIdentity.username, comparator: .localizedStandard)]
+    #endif
 
     var body: some View {
         identities
             .overlay {
-                if store.identities.isEmpty {
+                if !store.identities.contains(where: \.isSelectableForSSH) {
                     ContentUnavailableView {
                         Label("No identities yet", systemImage: "person")
                     } actions: {
@@ -57,15 +61,25 @@ struct IdentityPicker: View {
     #if os(macOS)
         private var identities: some View {
             Table(store.identities.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder) {
+                TableColumn("Name", value: \.displayName, comparator: .localizedStandard) { identity in
+                    Text(identity.displayName.isEmpty ? "No username" : "\(identity.displayName)")
+                        .lineLimit(1)
+                }
+                .width(min: 95, ideal: 145)
                 TableColumn("Username", value: \.username, comparator: .localizedStandard) { identity in
-                    Text(identity.username)
+                    Text(identity.username.isEmpty ? "No username" : "\(identity.username)")
+                        .lineLimit(1)
+                        .foregroundStyle(.secondary)
                 }
+                .width(min: 75, ideal: 90)
                 TableColumn("Authentication") { identity in
-                    Text(identity.authDescription).foregroundStyle(.secondary)
+                    Text(identity.authDescription).lineLimit(1).foregroundStyle(.secondary)
                 }
+                .width(min: 90, ideal: 145)
                 TableColumn("Group", value: \.group, comparator: .localizedStandard) { identity in
-                    Text(identity.group).foregroundStyle(.secondary)
+                    Text(identity.group).lineLimit(1).foregroundStyle(.secondary)
                 }
+                .width(min: 60, ideal: 80)
             }
             .clipShape(RoundedRectangle(cornerRadius: RX.Radius.lg, style: .continuous))
             .overlay(
@@ -75,7 +89,7 @@ struct IdentityPicker: View {
         }
     #else
         private var identities: some View {
-            List(store.identities.sorted(using: sortOrder), selection: $selection) { identity in
+            List(store.identities.filter(\.isSelectableForSSH).sorted(using: sortOrder), selection: $selection) { identity in
                 IdentityRow(identity: identity)
             }
             .environment(\.editMode, .constant(.active))

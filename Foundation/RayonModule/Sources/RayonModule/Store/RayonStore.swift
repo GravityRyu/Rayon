@@ -256,7 +256,7 @@ public extension RayonStore {
 
     nonisolated static func autoAuth(_ identities: [RDIdentity]) -> [RDIdentity] {
         identities
-            .filter(\.authenticAutomatically)
+            .filter { $0.authenticAutomatically && $0.isSelectableForSSH }
             // make sure not to reopen too many times
             .sorted { $0.username < $1.username }
     }

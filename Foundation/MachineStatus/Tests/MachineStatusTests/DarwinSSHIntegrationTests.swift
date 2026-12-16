@@ -49,8 +49,8 @@
             let processes = ProcParsers.parseDarwinProcessTimes(sections["cpu"] ?? "")
             XCTAssertGreaterThan(processes.times.count, 0)
             XCTAssertGreaterThan(Int((sections["ncpu"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0, 0)
-            XCTAssertNotNil(ProcParsers.parseDarwinLoadavg(sections["loadavg"] ?? ""))
-            XCTAssertGreaterThan(ProcParsers.parseDarwinUptime(sections["uptime"] ?? ""), 0)
+            XCTAssertNotNil(ProcParsers.parseBSDLoadavg(sections["loadavg"] ?? ""))
+            XCTAssertGreaterThan(ProcParsers.parseBSDUptime(sections["uptime"] ?? ""), 0)
 
             let memory = ServerStatus.MemoryInfo(darwinMemory: sections["mem"] ?? "")
             XCTAssertGreaterThan(memory.memTotal, 0)
@@ -61,7 +61,7 @@
             let fileSystem = ServerStatus.FileSystemInfo(dfPk: sections["df"] ?? "")
             XCTAssertTrue(fileSystem.elements.contains { $0.mountPoint == "/" })
 
-            XCTAssertFalse(ProcParsers.parseDarwinNetstat(sections["net"] ?? "").isEmpty)
+            XCTAssertFalse(ProcParsers.parseBSDNetstat(sections["net"] ?? "").isEmpty)
         }
     }
 #endif

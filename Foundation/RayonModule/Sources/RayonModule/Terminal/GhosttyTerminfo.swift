@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import RayonSSH
 
 public enum GhosttyTerminfo {
     /// The Ghostty commit the bundled entry comes from; a cached install of
@@ -112,20 +113,20 @@ xterm-ghostty|ghostty|Ghostty,
         case failed = "Rayon-terminfo:failed"
     }
 
-    /// One command for any login shell: sh does the work, so csh, fish and
-    /// the rest only see `sh -c '…'`. The entry contains no single quote,
-    /// and the quoted heredoc keeps its `$` and backslashes as they are.
+    /// csh rejects newlines inside quotes. Let printf restore the entry
+    /// once the command is running in the POSIX shell.
     static var installCommand: String {
-        precondition(!source.contains("'"), "the entry must not contain a single quote")
+        let entry = source
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "'", with: "'\\''")
         let script = """
         if infocmp \(terminalType) >/dev/null 2>&1; then echo \(Outcome.present.rawValue); \
         elif command -v tic >/dev/null 2>&1 && mkdir -p "$HOME/.terminfo" && \
-        tic -x -o "$HOME/.terminfo" - >/dev/null 2>&1 <<"RAYON_TERMINFO"
-        \(source)
-        RAYON_TERMINFO
+        printf '%b\\n' '\(entry)' | tic -x -o "$HOME/.terminfo" - >/dev/null 2>&1; \
         then echo \(Outcome.installed.rawValue); else echo \(Outcome.failed.rawValue); fi
         """
-        return "sh -c '" + script + "'"
+        return RemoteShellCommand.posix(script)
     }
 
     /// The script's answer in whatever the command printed (a login banner

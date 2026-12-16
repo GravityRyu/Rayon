@@ -7,9 +7,9 @@
 import XCTest
 
 final class GhosttyTerminfoTests: XCTestCase {
-    private func run(_ command: String, home: URL, terminfo: URL? = nil) throws -> String {
+    private func run(_ command: String, home: URL, shell: String = "/bin/sh", terminfo: URL? = nil) throws -> String {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.executableURL = URL(fileURLWithPath: shell)
         process.arguments = ["-c", command]
         var environment = ["HOME": home.path, "PATH": "/usr/bin:/bin"]
         if let terminfo { environment["TERMINFO"] = terminfo.path }
@@ -32,6 +32,17 @@ final class GhosttyTerminfoTests: XCTestCase {
         XCTAssertEqual(GhosttyTerminfo.outcome(of: second), .present, second)
     }
 
+    #if os(macOS)
+        func testTerminfoInstallsUnderCsh() throws {
+            let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: home) }
+            XCTAssertFalse(GhosttyTerminfo.installCommand.contains("\n"))
+            let output = try run(GhosttyTerminfo.installCommand, home: home, shell: "/bin/csh")
+            XCTAssertEqual(GhosttyTerminfo.outcome(of: output), .installed, output)
+        }
+    #endif
+
     func testTheAnswerIsFoundAfterABannerAndMissingOtherwise() {
         XCTAssertEqual(GhosttyTerminfo.outcome(of: "Welcome to box\r\nRayon-terminfo:installed\r\n"), .installed)
         XCTAssertEqual(GhosttyTerminfo.outcome(of: "'sh' is not recognized as an internal or external command"), .failed)
@@ -39,6 +50,5 @@ final class GhosttyTerminfoTests: XCTestCase {
 
     func testTheBundledEntryIsGhostty() {
         XCTAssertTrue(GhosttyTerminfo.source.hasPrefix("xterm-ghostty|ghostty|Ghostty,"))
-        XCTAssertFalse(GhosttyTerminfo.source.contains("'"))
     }
 }

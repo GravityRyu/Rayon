@@ -82,6 +82,137 @@ final class SFTPSessionTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("kept.txt"), encoding: .utf8), "kept")
     }
 
+    func testSerialDownloadFinishesNestedFilesInListingOrder() async throws {
+        let payload = String(repeating: "abcdefgh", count: 80_000)
+        let tree = FixedTreeSFTP([
+            "/srv": [("first", "one"), ("folder", nil), ("last", "three")],
+            "/srv/folder": [("second", payload)],
+        ])
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let destination = scratch.appendingPathComponent("srv")
+        let starts = OSAllocatedUnfairLock<[String]>(initialState: [])
+        try await withSFTP(tree) { sftp in
+            try await sftp.downloadSerially("/srv", to: destination) { update in
+                if update.completed == 0 { starts.withLock { $0.append(update.file) } }
+            }
+            XCTAssertEqual(tree.peakOpenFileHandles, 1)
+            XCTAssertEqual(tree.openFileHandles, 0)
+        }
+        XCTAssertEqual(starts.withLock { $0 }, ["first", "second", "last"])
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("folder/second"), encoding: .utf8), payload)
+    }
+
+    #if os(macOS)
+        func testBatchAndNestedDownloadsShareTheWorkerLimit() async throws {
+            let listing = (0 ..< 8).map { index in ("file-\(index)", Optional("content-\(index)")) }
+            let tree = FixedTreeSFTP(
+                ["/srv": [("folder", nil), ("standalone", "other")], "/srv/folder": listing],
+                readDelay: .milliseconds(50)
+            )
+            let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            let folder = scratch.appendingPathComponent("folder")
+            let standalone = scratch.appendingPathComponent("standalone")
+            let events = OSAllocatedUnfairLock<[Int]>(initialState: [])
+            try await withSFTP(tree) { sftp in
+                try await sftp.download([("/srv/folder", folder), ("/srv/standalone", standalone)], onItemCompleted: { count in
+                    events.withLock { $0.append(count) }
+                }) { _ in }
+                XCTAssertEqual(tree.peakOpenFileHandles, 4)
+                XCTAssertEqual(tree.openFileHandles, 0)
+            }
+            XCTAssertEqual(events.withLock { $0 }, [1, 2])
+            XCTAssertEqual(try String(contentsOf: standalone, encoding: .utf8), "other")
+            for (name, contents) in listing {
+                XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8), contents)
+            }
+        }
+    #endif
+
+    func testLargeDownloadKeepsRangesInOrderAndDoesNotOverwrite() async throws {
+        let payload = (33 ..< 113).map { String(repeating: String(UnicodeScalar($0)!), count: 32_000) }.joined() + "tail"
+        let tree = FixedTreeSFTP(["/srv": [("large", payload), ("other", "new")]])
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        try await withSFTP(tree) { sftp in
+            try await sftp.download("/srv/large", to: destination) { _ in }
+            do {
+                try await sftp.download("/srv/other", to: destination) { _ in }
+                XCTFail("overwrote the previous download")
+            } catch let error as NSError {
+                XCTAssertEqual(error.domain, NSPOSIXErrorDomain)
+                XCTAssertEqual(error.code, Int(EEXIST))
+            }
+        }
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), payload)
+    }
+
+    func testCancellingDownloadClosesItsHandle() async throws {
+        let payload = String(repeating: "0123456789abcdef", count: 10_000)
+        let tree = FixedTreeSFTP(["/srv": [("large", payload)]], readDelay: .milliseconds(100))
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        try await withSFTP(tree) { sftp in
+            let started = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            let transfer = Task {
+                defer { started.continuation.finish() }
+                try await sftp.download("/srv/large", to: destination) { progress in
+                    if progress.completed == 0 { started.continuation.yield(()) }
+                }
+            }
+            var iterator = started.stream.makeAsyncIterator()
+            _ = await iterator.next()
+            transfer.cancel()
+            do {
+                try await transfer.value
+                XCTFail("expected cancellation")
+            } catch is CancellationError {}
+            XCTAssertEqual(tree.openFileHandles, 0)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+        }
+    }
+
+    func testNamesSkipExistingFilesAndDanglingLinksAndReservePendingNames() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let existing = folder.appendingPathComponent("notes.txt")
+        let link = folder.appendingPathComponent("notes.2.txt")
+        try Data("existing".utf8).write(to: existing)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "missing.txt")
+
+        var names = SFTPDownloadNames(in: folder)
+        XCTAssertEqual(names.reserve("notes.txt").lastPathComponent, "notes.3.txt")
+        XCTAssertEqual(names.reserve("notes.txt").lastPathComponent, "notes.4.txt")
+        XCTAssertEqual(names.reserve("README").lastPathComponent, "README")
+        XCTAssertEqual(names.reserve("README").lastPathComponent, "README.2")
+        XCTAssertEqual(try String(contentsOf: existing, encoding: .utf8), "existing")
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), "missing.txt")
+    }
+
+    func testNestedNamesRespectDestinationVolumeCaseSensitivity() async throws {
+        let tree = FixedTreeSFTP([
+            "/srv": [("folder", nil)],
+            "/srv/folder": [("A.txt", "uppercase"), ("a.txt", "lowercase")],
+        ])
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let destination = scratch.appendingPathComponent("srv")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try await withSFTP(tree) { sftp in
+            try await sftp.download("/srv", to: destination) { _ in }
+        }
+        let folder = destination.appendingPathComponent("folder")
+        let caseSensitive = try folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            .volumeSupportsCaseSensitiveNames == true
+        let second = caseSensitive ? "a.txt" : "a.2.txt"
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)), ["A.txt", second])
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("A.txt"), encoding: .utf8), "uppercase")
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(second), encoding: .utf8), "lowercase")
+    }
+
     func testInMemoryReadAndWriteRoundTripAndEnforceByteCap() async throws {
         let payload = String(repeating: "0123456789abcdef", count: 5000) // 80 KB across multiple SFTP chunks
         let tree = FixedTreeSFTP(["/etc": [("app.conf", "initial")]])

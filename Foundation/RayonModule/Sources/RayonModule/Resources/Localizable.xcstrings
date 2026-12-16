@@ -9888,6 +9888,40 @@
         }
       }
     },
+    "The Secretive public key is invalid.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La clave pública de Secretive no es válida."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La clé publique Secretive est invalide."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secretive の公開鍵が無効です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secretive 公钥无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secretive 公開金鑰無效。"
+          }
+        }
+      }
+    },
     "The UU Remote connection dropped, reconnecting": {
       "localizations": {
         "es": {

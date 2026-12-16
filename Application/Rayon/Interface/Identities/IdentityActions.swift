@@ -34,7 +34,7 @@ enum IdentityActions {
         guard let first = ids.first.flatMap({ store.identity($0) }) else { return }
         let users = store.machines.filter { $0.associatedIdentity.map(ids.contains) ?? false }.count
         Indicator.confirm(
-            message: ids.count == 1 ? "Delete identity \(first.username)?" : "Delete \(ids.count) identities?",
+            message: ids.count == 1 ? "Delete identity \(first.displayName)?" : "Delete \(ids.count) identities?",
             informative: users > 0
                 ? "\(users) servers use it and will try automatic identities instead."
                 : "Its password and keys are removed from Rayon.",
@@ -85,11 +85,12 @@ struct IdentityContextMenu: View {
     let identity: RDIdentity.ID
 
     var body: some View {
-        let publicKey = RayonStore.shared.identity(identity)?.publicKey.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let saved = RayonStore.shared.identity(identity)
+        let publicKey = saved?.publicKey.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         #if os(macOS)
             Button("Edit…", systemImage: "pencil") { IdentityActions.edit(identity) }
         #endif
-        if !publicKey.isEmpty {
+        if saved?.isSelectableForSSH == true, !publicKey.isEmpty {
             Section {
                 Button("Deploy Public Key (ssh-copy-id)…", systemImage: "square.and.arrow.up.on.square") {
                     IdentityActions.deployPublicKey(publicKey, identityID: identity)

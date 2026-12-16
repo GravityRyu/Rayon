@@ -20,11 +20,13 @@ final class FixedTreeSFTP: SFTPDelegate {
     private let files: Mutex<[String: Data]>
     private let opened = Mutex<[String]>([])
     private let open = Mutex(0)
-    private let openFiles = Mutex(0)
+    private let openFiles = Mutex((count: 0, peak: 0))
+    private let readDelay: Duration
     private let removed = Mutex<[String]>([])
 
-    init(_ tree: [String: Listing]) {
+    init(_ tree: [String: Listing], readDelay: Duration = .zero) {
         self.tree = tree
+        self.readDelay = readDelay
         var initial: [String: Data] = [:]
         for (folder, entries) in tree {
             for entry in entries {
@@ -42,7 +44,8 @@ final class FixedTreeSFTP: SFTPDelegate {
     /// Folder handles the client has not closed.
     var openFolderHandles: Int { open.withLock { $0 } }
     /// File handles the client has not closed.
-    var openFileHandles: Int { openFiles.withLock { $0 } }
+    var openFileHandles: Int { openFiles.withLock { $0.count } }
+    var peakOpenFileHandles: Int { openFiles.withLock { $0.peak } }
     var removedPaths: [String] { removed.withLock { $0 } }
 
     private func fileData(of path: String) -> Data? {
@@ -64,7 +67,10 @@ final class FixedTreeSFTP: SFTPDelegate {
         if flags.contains(.truncate) || (flags.contains(.create) && fileData(of: filePath) == nil) {
             files.withLock { $0[filePath] = Data() }
         }
-        openFiles.withLock { $0 += 1 }
+        openFiles.withLock {
+            $0.count += 1
+            $0.peak = max($0.peak, $0.count)
+        }
         return File(path: filePath, owner: self)
     }
 
@@ -140,6 +146,7 @@ final class FixedTreeSFTP: SFTPDelegate {
         }
 
         func read(at offset: UInt64, length: UInt32) async throws -> ByteBuffer {
+            if owner.readDelay > .zero { try await Task.sleep(for: owner.readDelay) }
             let data = owner.fileData(of: path) ?? Data()
             guard offset < data.count else { return ByteBuffer() }
             let end = min(data.count, Int(offset) + Int(length))
@@ -167,7 +174,7 @@ final class FixedTreeSFTP: SFTPDelegate {
                 wasClosed = true
                 return true
             }
-            if firstClose { owner.openFiles.withLock { $0 -= 1 } }
+            if firstClose { owner.openFiles.withLock { $0.count -= 1 } }
             return .ok
         }
 
