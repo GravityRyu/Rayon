@@ -21,7 +21,7 @@ public struct RDIdentity: StoredRecord {
     public var id = UUID()
 
     public var username = ""
-    /// A label for the identity. SSH still signs in with the username.
+    /// Keep Mac labels and agent selections when a synced identity is edited on iOS.
     public var nickname: String?
     public var publicKey = ""
 
@@ -112,8 +112,19 @@ public struct RDIdentity: StoredRecord {
     }
 
     public var displayName: String {
-        guard let nickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines), !nickname.isEmpty else { return username }
-        return nickname
+        #if os(macOS)
+            if let nickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines), !nickname.isEmpty { return nickname }
+        #endif
+        return username
+    }
+
+    /// A Mac's pinned agent key must not become an iOS login candidate.
+    public var isSelectableForSSH: Bool {
+        #if os(macOS)
+            true
+        #else
+            !useSSHAgent || useSecretive != true
+        #endif
     }
 
     public func isQualifiedForSearch(text: String) -> Bool {
@@ -141,7 +152,10 @@ public struct RDIdentity: StoredRecord {
 
     public func getKeyType() -> String {
         if useSSHAgent {
-            return useSecretive == true ? "Secretive" : String(localized: "SSH Agent", bundle: .module)
+            #if os(macOS)
+                if useSecretive == true { return "Secretive" }
+            #endif
+            return String(localized: "SSH Agent", bundle: .module)
         } else if privateKey.count > 0, publicKey.count > 0 {
             if password.count > 0 {
                 return String(localized: "Key Pair", bundle: .module)

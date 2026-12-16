@@ -21,10 +21,12 @@ public extension RDIdentity {
         string.contains("PRIVATE KEY")
     }
 
-    internal static func parseSecretivePublicKey(_ text: String) -> SSHHostKey? {
-        guard let key = SSHHostKey(openSSH: text), !key.type.hasSuffix("-cert-v01@openssh.com") else { return nil }
-        return key
-    }
+    #if os(macOS)
+        internal static func parseSecretivePublicKey(_ text: String) -> SSHHostKey? {
+            guard let key = SSHHostKey(openSSH: text), !key.type.hasSuffix("-cert-v01@openssh.com") else { return nil }
+            return key
+        }
+    #endif
 
     /// Generates a new OpenSSH Ed25519 key pair in memory via Citadel and NIOSSH.
     static func generateEd25519KeyPair(comment: String = "Rayon") -> (privateKey: String, publicKey: String) {
@@ -41,11 +43,13 @@ public struct IdentityDraft: Equatable, Sendable {
     }
 
     public var username = ""
-    public var nickname = ""
     public var group = ""
     public var method: Method = .password
-    public var useSecretive = false
-    public var secretivePublicKey = ""
+    #if os(macOS)
+        public var nickname = ""
+        public var useSecretive = false
+        public var secretivePublicKey = ""
+    #endif
     public var password = ""
     public var passphrase = ""
     public var privateKey = ""
@@ -57,14 +61,14 @@ public struct IdentityDraft: Equatable, Sendable {
 
     public init(_ identity: RDIdentity) {
         username = identity.username
-        nickname = identity.nickname ?? ""
         group = identity.group
-        useSecretive = identity.useSecretive == true
+        #if os(macOS)
+            nickname = identity.nickname ?? ""
+            useSecretive = identity.useSSHAgent && identity.useSecretive == true
+            if useSecretive { secretivePublicKey = identity.publicKey }
+        #endif
         if identity.useSSHAgent {
             method = .sshAgent
-            if useSecretive {
-                secretivePublicKey = identity.publicKey
-            }
             password = ""
             passphrase = ""
         } else if identity.privateKey.isEmpty {
@@ -92,23 +96,34 @@ public struct IdentityDraft: Equatable, Sendable {
         case .keyPair:
             return !privateKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .sshAgent:
-            return !useSecretive || isSecretivePublicKeyValid
+            #if os(macOS)
+                return !useSecretive || isSecretivePublicKeyValid
+            #else
+                return true
+            #endif
         }
     }
 
-    public var isSecretivePublicKeyValid: Bool {
-        let text = secretivePublicKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty || RDIdentity.parseSecretivePublicKey(text) != nil
-    }
+    #if os(macOS)
+        public var isSecretivePublicKeyValid: Bool {
+            let text = secretivePublicKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty || RDIdentity.parseSecretivePublicKey(text) != nil
+        }
+    #endif
 
     public func apply(to identity: RDIdentity) -> RDIdentity {
         var result = identity
         result.username = username.trimmingCharacters(in: .whitespaces)
-        let trimmedNickname = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
-        result.nickname = trimmedNickname.isEmpty ? nil : trimmedNickname
         result.group = group
         result.useSSHAgent = (method == .sshAgent)
-        result.useSecretive = result.useSSHAgent && useSecretive ? true : nil
+        #if os(macOS)
+            let trimmedNickname = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+            result.nickname = trimmedNickname.isEmpty ? nil : trimmedNickname
+            result.useSecretive = result.useSSHAgent && useSecretive ? true : nil
+        #else
+            // Edits on iOS preserve a Mac's agent selection until the person changes methods.
+            if !result.useSSHAgent { result.useSecretive = nil }
+        #endif
         switch method {
         case .keyPair:
             result.password = passphrase
@@ -121,11 +136,15 @@ public struct IdentityDraft: Equatable, Sendable {
         case .sshAgent:
             result.password = ""
             result.privateKey = ""
-            if useSecretive, let key = RDIdentity.parseSecretivePublicKey(secretivePublicKey) {
-                result.publicKey = "\(key.type) \(key.key.base64EncodedString())"
-            } else {
-                result.publicKey = ""
-            }
+            #if os(macOS)
+                if useSecretive, let key = RDIdentity.parseSecretivePublicKey(secretivePublicKey) {
+                    result.publicKey = "\(key.type) \(key.key.base64EncodedString())"
+                } else {
+                    result.publicKey = ""
+                }
+            #else
+                if identity.useSecretive != true { result.publicKey = "" }
+            #endif
         }
         result.comment = comment
         result.authenticAutomatically = automatic

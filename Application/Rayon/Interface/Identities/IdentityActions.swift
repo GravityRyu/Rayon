@@ -85,11 +85,12 @@ struct IdentityContextMenu: View {
     let identity: RDIdentity.ID
 
     var body: some View {
-        let publicKey = RayonStore.shared.identity(identity)?.publicKey.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let saved = RayonStore.shared.identity(identity)
+        let publicKey = saved?.publicKey.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         #if os(macOS)
             Button("Edit…", systemImage: "pencil") { IdentityActions.edit(identity) }
         #endif
-        if !publicKey.isEmpty {
+        if saved?.isSelectableForSSH == true, !publicKey.isEmpty {
             Section {
                 Button("Deploy Public Key (ssh-copy-id)…", systemImage: "square.and.arrow.up.on.square") {
                     IdentityActions.deployPublicKey(publicKey, identityID: identity)

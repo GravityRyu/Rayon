@@ -8196,40 +8196,6 @@
         }
       }
     },
-    "Secretive sign-in is only available on macOS.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo puedes iniciar sesión con Secretive en macOS."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La connexion avec Secretive est disponible uniquement sur macOS."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Secretive でのサインインは macOS でのみ利用できます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅 macOS 支持使用 Secretive 登录。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只有 macOS 支援使用 Secretive 登入。"
-          }
-        }
-      }
-    },
     "Send": {
       "localizations": {
         "es": {

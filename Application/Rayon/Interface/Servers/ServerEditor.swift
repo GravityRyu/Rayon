@@ -317,7 +317,9 @@ struct ServerEditor: View {
                 KeyPathComparator(\RDIdentity.username, comparator: .localizedStandard),
             ])
         #else
-            store.identities.sorted { $0.username.localizedStandardCompare($1.username) == .orderedAscending }
+            store.identities
+                .filter { $0.isSelectableForSSH || $0.id == draft.identity }
+                .sorted { $0.username.localizedStandardCompare($1.username) == .orderedAscending }
         #endif
     }
 

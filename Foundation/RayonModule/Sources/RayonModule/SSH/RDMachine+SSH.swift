@@ -311,9 +311,6 @@ extension RDIdentity {
                 }
                 return [.agent(SSHAgent(socketPath: socket))]
             #else
-                if useSecretive == true {
-                    throw SSHFailure(message: String(localized: "Secretive sign-in is only available on macOS.", bundle: .module), unreachable: false)
-                }
                 throw SSHFailure(message: String(localized: "There is no SSH agent on iOS. Give the identity its private key instead.", bundle: .module), unreachable: false)
             #endif
         }
@@ -330,15 +327,17 @@ extension RDIdentity {
     /// and, when it has them, its nickname, group and comment.
     var signInDescription: String {
         var text = getKeyType()
-        if let nickname {
-            let safeNickname = nickname
-                .components(separatedBy: .controlCharacters.union(.newlines))
-                .joined(separator: " ")
-                .trimmingCharacters(in: .whitespaces)
-            if !safeNickname.isEmpty {
-                text += " · \(safeNickname)"
+        #if os(macOS)
+            if let nickname {
+                let safeNickname = nickname
+                    .components(separatedBy: .controlCharacters.union(.newlines))
+                    .joined(separator: " ")
+                    .trimmingCharacters(in: .whitespaces)
+                if !safeNickname.isEmpty {
+                    text += " · \(safeNickname)"
+                }
             }
-        }
+        #endif
         if !group.isEmpty { text = String(localized: "\(text) from \(group)", bundle: .module) }
         if !comment.isEmpty { text += " (\(comment))" }
         return text

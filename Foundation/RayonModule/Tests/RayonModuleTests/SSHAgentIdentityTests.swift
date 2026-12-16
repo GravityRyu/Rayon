@@ -5,6 +5,7 @@
 //  An SSH Agent identity signs in through the session's agent.
 //
 
+#if os(macOS)
 @testable import RayonModule
 import RayonSSH
 import XCTest
@@ -133,3 +134,4 @@ final class SSHAgentIdentityTests: XCTestCase {
         XCTAssertThrowsError(try identity.sshCredentials(), "a changed passphrase is tried")
     }
 }
+#endif

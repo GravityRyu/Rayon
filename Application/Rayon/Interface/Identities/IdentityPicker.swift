@@ -26,7 +26,7 @@ struct IdentityPicker: View {
     var body: some View {
         identities
             .overlay {
-                if store.identities.isEmpty {
+                if !store.identities.contains(where: \.isSelectableForSSH) {
                     ContentUnavailableView {
                         Label("No identities yet", systemImage: "person")
                     } actions: {
@@ -89,7 +89,7 @@ struct IdentityPicker: View {
         }
     #else
         private var identities: some View {
-            List(store.identities.sorted(using: sortOrder), selection: $selection) { identity in
+            List(store.identities.filter(\.isSelectableForSSH).sorted(using: sortOrder), selection: $selection) { identity in
                 IdentityRow(identity: identity)
             }
             .environment(\.editMode, .constant(.active))
