@@ -17,11 +17,10 @@ let package = Package(
         // sign-in that ends when its channel closes, listDirectory closing
         // the handle it opens, and an lstat.
         .package(url: "https://github.com/mizorewww/Citadel.git", revision: "d5c5e2365009392e8ff39b1a06c2821b5eba8184"),
-        // Citadel's swift-nio-ssh fork (0.3.5) with apple/swift-nio-ssh#144
-        // applied (data arriving on a channel this side has closed adjusted
-        // the closed channel's window and trapped), and a child channel's
-        // closeFuture never failing, as NIOAsyncChannel requires.
-        .package(url: "https://github.com/mizorewww/swift-nio-ssh.git", revision: "c6282c05103042b5f904dd5cd40a7953829aa4a0"),
+        // Local vendor of Citadel's swift-nio-ssh fork (0.3.5) with
+        // apple/swift-nio-ssh#144 applied and a child channel's closeFuture
+        // never failing, as NIOAsyncChannel requires.
+        .package(path: "../../Vendor/swift-nio-ssh"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0"),
         .package(url: "https://github.com/apple/swift-nio-extras.git", from: "1.24.0"),
         .package(url: "https://github.com/apple/swift-nio-transport-services.git", from: "1.21.0"),

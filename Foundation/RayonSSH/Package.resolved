@@ -1,5 +1,5 @@
 {
-  "originHash" : "69ca61225274034d49e7b2c2ed50b33fd62b727027e75e11abfa09efc5b15104",
+  "originHash" : "d8ae275978dccd82ecf33864cb1d78e95cebbf4c19239d1106409860fbdeee38",
   "pins" : [
     {
       "identity" : "bigint",
@@ -133,14 +133,6 @@
       "state" : {
         "revision" : "bf446775a1683f5dc13240f56de2f9c55c299431",
         "version" : "1.46.1"
-      }
-    },
-    {
-      "identity" : "swift-nio-ssh",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/mizorewww/swift-nio-ssh.git",
-      "state" : {
-        "revision" : "c6282c05103042b5f904dd5cd40a7953829aa4a0"
       }
     },
     {

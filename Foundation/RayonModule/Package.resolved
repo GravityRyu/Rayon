@@ -270,14 +270,6 @@
       }
     },
     {
-      "identity" : "swift-nio-ssh",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/mizorewww/swift-nio-ssh.git",
-      "state" : {
-        "revision" : "c6282c05103042b5f904dd5cd40a7953829aa4a0"
-      }
-    },
-    {
       "identity" : "swift-nio-ssl",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio-ssl.git",
