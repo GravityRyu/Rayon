@@ -330,21 +330,16 @@ struct SSHKeyExchangeStateMachine {
     private func negotiatedAlgorithms(_ message: SSHMessage.KeyExchangeMessage) throws -> NegotiationResult {
         let (keyExchange, hostKey) = try self.negotiatedKeyExchangeAlgorithm(peerKeyExchangeAlgorithms: message.keyExchangeAlgorithms,
                                                                              peerHostKeyAlgorithms: message.serverHostKeyAlgorithms)
-        let (clientEncryption, clientMAC) = try self.negotiatedTransportProtection(peerEncryptionAlgorithms: message.encryptionAlgorithmsClientToServer, peerMacAlgorithms: message.macAlgorithmsClientToServer)
-        let (serverEncryption, serverMAC) = try self.negotiatedTransportProtection(peerEncryptionAlgorithms: message.encryptionAlgorithmsServerToClient, peerMacAlgorithms: message.macAlgorithmsServerToClient)
+        let clientProtection = try self.negotiatedTransportProtection(peerEncryptionAlgorithms: message.encryptionAlgorithmsClientToServer, peerMacAlgorithms: message.macAlgorithmsClientToServer)
+        let serverProtection = try self.negotiatedTransportProtection(peerEncryptionAlgorithms: message.encryptionAlgorithmsServerToClient, peerMacAlgorithms: message.macAlgorithmsServerToClient)
 
         // We only support symmetrical negotiation results.
-        guard clientEncryption == serverEncryption, clientMAC == serverMAC else {
-            throw NIOSSHError.keyExchangeNegotiationFailure
-        }
-
-        // Ok, now we need to find the right transport protection scheme. This can technically fail.
-        guard let scheme = self.transportProtectionSchemes.first(where: { $0.cipherName == clientEncryption && ($0.macNames.isEmpty || $0.macNames.contains(String(clientMAC))) }) else {
+        guard clientProtection.scheme.cipherName == serverProtection.scheme.cipherName, clientProtection.mac == serverProtection.mac else {
             throw NIOSSHError.keyExchangeNegotiationFailure
         }
 
         // Great, we have a protection scheme. Build the negotiation result.
-        return NegotiationResult(negotiatedKeyExchangeAlgorithm: keyExchange, negotiatedHostKeyAlgorithm: hostKey, negotiatedMacAlgorithm: clientMAC, negotiatedProtection: scheme)
+        return NegotiationResult(negotiatedKeyExchangeAlgorithm: keyExchange, negotiatedHostKeyAlgorithm: hostKey, negotiatedMacAlgorithm: clientProtection.mac, negotiatedProtection: clientProtection.scheme)
     }
 
     private func negotiatedKeyExchangeAlgorithm(peerKeyExchangeAlgorithms: [Substring], peerHostKeyAlgorithms: [Substring]) throws -> (keyExchange: Substring, hostKey: Substring) {
@@ -413,7 +408,7 @@ struct SSHKeyExchangeStateMachine {
         throw NIOSSHError.keyExchangeNegotiationFailure
     }
 
-    private func negotiatedTransportProtection(peerEncryptionAlgorithms: [Substring], peerMacAlgorithms: [Substring]) throws -> (encryption: Substring, mac: Substring) {
+    private func negotiatedTransportProtection(peerEncryptionAlgorithms: [Substring], peerMacAlgorithms: [Substring]) throws -> (scheme: NIOSSHTransportProtection.Type, mac: Substring?) {
         // Ok, rephrase as client and server instead of us and them.
         let clientEncryptionAlgorithms: [Substring]
         let serverEncryptionAlgorithms: [Substring]
@@ -439,12 +434,25 @@ struct SSHKeyExchangeStateMachine {
             throw NIOSSHError.keyExchangeNegotiationFailure
         }
 
+        guard let scheme = self.transportProtectionSchemes.first(where: { $0.cipherName == encryption }) else {
+            throw NIOSSHError.keyExchangeNegotiationFailure
+        }
+
+        if scheme.macNames.isEmpty {
+            // OpenSSH AEAD schemes authenticate without a standalone MAC.
+            return (scheme, nil)
+        }
+
         // Ok great, now work out what we negotiated as a MAC.
         guard let mac = clientMACAlgorithms.first(where: { serverMACAlgorithms.contains($0) }) else {
             throw NIOSSHError.keyExchangeNegotiationFailure
         }
 
-        return (encryption, mac)
+        guard scheme.macNames.contains(String(mac)) else {
+            throw NIOSSHError.keyExchangeNegotiationFailure
+        }
+
+        return (scheme, mac)
     }
 
     private mutating func addKeyExchangeInitMessagesToExchangeBytes(clientsMessage: SSHMessage.KeyExchangeMessage, serversMessage: SSHMessage.KeyExchangeMessage) {
